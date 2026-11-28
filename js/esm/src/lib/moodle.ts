@@ -22,7 +22,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import type {ComponentType} from 'react';
 import {requireAsync} from '@moodle/lms/core/amd';
+import {mountReactApp} from '@moodle/lms/core/mount';
 import {getString} from '@moodle/lms/core/stringUtils';
 import {ApiError} from './api';
 
@@ -55,6 +57,28 @@ type ModalFormModule = new (config: {
     modalConfig: {title: string};
     returnFocus?: HTMLElement | null;
 }) => ModalFormInstance;
+
+type ModalInstance = {
+    getBody: () => {get: (index: number) => HTMLElement};
+    getRoot: () => {on: (event: string, listener: () => void) => void};
+    hide: () => void;
+};
+
+type ModalConfig = {
+    title: string;
+    body: string;
+    large: boolean;
+    show: boolean;
+    removeOnClose: boolean;
+};
+
+type ModalModule = {
+    create: (config: ModalConfig) => Promise<ModalInstance>;
+};
+
+type ModalEventsModule = {
+    hidden: string;
+};
 
 type UserDateModule = {
     get: (requests: {timestamp: number; format: string}[]) => Promise<string[]>;
@@ -171,4 +195,35 @@ export async function showModalForm(
     const form = new ModalForm({formClass, args, modalConfig: {title}, returnFocus});
     form.addEventListener(form.events.FORM_SUBMITTED, (e) => onSubmitted(e.detail));
     await form.show();
+}
+
+/** Props every component shown with {@link showReactModal} receives in addition to its own. */
+export type ModalContentProps = {
+    close: () => void;
+};
+
+/**
+ * Show a React component in a modal of Moodle. The component is unmounted when the modal is closed.
+ *
+ * @param title title of the modal
+ * @param component the component to render in the body
+ * @param props props of the component
+ * @param large whether the modal is wide
+ */
+export async function showReactModal<P extends object>(
+    title: string,
+    component: ComponentType<P & ModalContentProps>,
+    props: P,
+    large = false,
+): Promise<void> {
+    const [Modal, ModalEvents] = await Promise.all([
+        requireAsync<ModalModule>('core/modal'),
+        requireAsync<ModalEventsModule>('core/modal_events'),
+    ]);
+    const modal = await Modal.create({title, body: '', large, show: true, removeOnClose: true});
+    const container = document.createElement('div');
+    container.className = 'mootimeter-modal-content';
+    modal.getBody().get(0).append(container);
+    const unmount = mountReactApp(container, component, {...props, close: () => modal.hide()});
+    modal.getRoot().on(ModalEvents.hidden, unmount);
 }

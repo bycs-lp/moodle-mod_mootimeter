@@ -1,0 +1,929 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace mootimetertool_ranking;
+
+use core\context\module as context_module;
+use core\param;
+use mod_mootimeter\exception\conflict_exception;
+use mod_mootimeter\exception\not_found_exception;
+use mod_mootimeter\exception\validation_exception;
+use mod_mootimeter\local\access;
+use mod_mootimeter\route\api_util;
+
+/**
+ * Ranking pages: participants bring statements into an order, either by sorting them or by voting them up and down.
+ *
+ * The statements are either written by the moderators or collected from the participants in a first phase. When
+ * sorting, the order of the list can be the correct order the rankings are compared with.
+ *
+ * @package    mootimetertool_ranking
+ * @copyright  2026, ISB Bayern
+ * @author     Dr. Peter Mayer
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class ranking extends \mod_mootimeter\toolhelper {
+    /** @var string The moderators write the statements. */
+    const SOURCE_TEACHER = 'teacher';
+    /** @var string The participants suggest the statements in a first phase. */
+    const SOURCE_PARTICIPANTS = 'participants';
+
+    /** @var string Phase in which participants suggest statements. */
+    const PHASE_COLLECT = 'collect';
+    /** @var string Phase in which participants rank the statements. */
+    const PHASE_RANK = 'rank';
+
+    /** @var string Participants sort all statements. */
+    const METHOD_ORDER = 'order';
+    /** @var string Participants vote statements up and down. */
+    const METHOD_VOTES = 'votes';
+
+    /** @var int Default number of up and down votes per participant. */
+    const DEFAULT_VOTES = 3;
+
+    /** @var int Maximum number of statements of a page. */
+    const MAX_ITEMS = 50;
+    /** @var int Maximum length of a statement. */
+    const MAX_LENGTH = 255;
+    /** @var int Default number of suggestions per participant. */
+    const DEFAULT_ITEMS_PER_USER = 3;
+
+    #[\Override]
+    public function get_answer_column(): string {
+        return 'value';
+    }
+
+    #[\Override]
+    public function get_answer_table(): string {
+        return 'mootimetertool_ranking_answers';
+    }
+
+    #[\Override]
+    public function hook_after_new_page_created(\stdClass $page): void {
+    }
+
+    #[\Override]
+    public function delete_page_tool(\stdClass $page): void {
+        global $DB;
+        $DB->delete_records('mootimetertool_ranking_answers', ['pageid' => $page->id]);
+        $DB->delete_records('mootimetertool_ranking_items', ['pageid' => $page->id]);
+    }
+
+    #[\Override]
+    public function reset_userdata(\stdClass $data): array {
+        $status = parent::reset_userdata($data);
+        // The suggestions of the participants are user data as well, the pages start collecting again.
+        foreach (get_all_instances_in_course('mootimeter', get_course($data->courseid)) as $instance) {
+            foreach ($this->get_pages($instance->id) as $page) {
+                if ($page->tool === $this->get_toolname()) {
+                    $this->delete_suggestions($page);
+                }
+            }
+        }
+        return $status;
+    }
+
+    /**
+     * Delete the statements suggested by participants and start collecting again. The caller deletes the rankings.
+     *
+     * @param \stdClass $page
+     */
+    public function delete_suggestions(\stdClass $page): void {
+        global $DB;
+
+        $DB->delete_records('mootimetertool_ranking_items', ['pageid' => $page->id, 'suggested' => 1]);
+        if ($this->get_source($page) === self::SOURCE_PARTICIPANTS) {
+            $this->set_tool_config($page, 'phase', self::PHASE_COLLECT);
+        }
+        $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+    }
+
+    /**
+     * Get who writes the statements of a page.
+     *
+     * @param \stdClass $page
+     * @return string one of the SOURCE_ constants
+     */
+    public function get_source(\stdClass $page): string {
+        $source = self::get_tool_config($page, 'source');
+        return $source === self::SOURCE_PARTICIPANTS ? self::SOURCE_PARTICIPANTS : self::SOURCE_TEACHER;
+    }
+
+    /**
+     * Get the phase of a page. Pages with statements of the moderators are always ranked.
+     *
+     * @param \stdClass $page
+     * @return string one of the PHASE_ constants
+     */
+    public function get_phase(\stdClass $page): string {
+        if ($this->get_source($page) === self::SOURCE_TEACHER) {
+            return self::PHASE_RANK;
+        }
+        $phase = self::get_tool_config($page, 'phase', self::PHASE_COLLECT);
+        return $phase === self::PHASE_RANK ? self::PHASE_RANK : self::PHASE_COLLECT;
+    }
+
+    /**
+     * Get how participants rank the statements.
+     *
+     * @param \stdClass $page
+     * @return string one of the METHOD_ constants
+     */
+    public function get_method(\stdClass $page): string {
+        return self::get_tool_config($page, 'method') === self::METHOD_VOTES ? self::METHOD_VOTES : self::METHOD_ORDER;
+    }
+
+    /**
+     * Whether the order of the list is the correct order. Only sorted rankings can be correct.
+     *
+     * @param \stdClass $page
+     * @return bool
+     */
+    public function uses_correct_order(\stdClass $page): bool {
+        return $this->get_method($page) === self::METHOD_ORDER && !empty(self::get_tool_config($page, 'usecorrectorder'));
+    }
+
+    /**
+     * Get the number of up and down votes of a participant, 0 for unlimited.
+     *
+     * @param \stdClass $page
+     * @return int[] with the keys 1 (up votes) and -1 (down votes)
+     */
+    public function get_vote_limits(\stdClass $page): array {
+        return [
+            1 => max(0, (int) self::get_tool_config($page, 'upvotesperuser', (string) self::DEFAULT_VOTES)),
+            -1 => max(0, (int) self::get_tool_config($page, 'downvotesperuser', (string) self::DEFAULT_VOTES)),
+        ];
+    }
+
+    /**
+     * Whether participants may vote for the statements they suggested.
+     *
+     * @param \stdClass $page
+     * @return bool
+     */
+    public function allows_own_votes(\stdClass $page): bool {
+        return !empty(self::get_tool_config($page, 'allowownvotes'));
+    }
+
+    /**
+     * Whether participants see the scores of the statements while voting.
+     *
+     * @param \stdClass $page
+     * @return bool
+     */
+    public function shows_scores(\stdClass $page): bool {
+        return !empty(self::get_tool_config($page, 'showscores'));
+    }
+
+    /**
+     * Get the maximum number of statements a participant may suggest, 0 for unlimited.
+     *
+     * @param \stdClass $page
+     * @return int
+     */
+    public function get_items_per_user(\stdClass $page): int {
+        return max(0, (int) self::get_tool_config($page, 'itemsperuser', (string) self::DEFAULT_ITEMS_PER_USER));
+    }
+
+    /**
+     * Change the settings of a page.
+     *
+     * @param \stdClass $page
+     * @param array $settings with the optional keys method, source, phase, useCorrectOrder, itemsPerUser, upvotesPerUser,
+     *                        downvotesPerUser, showScores and allowOwnVotes
+     * @throws conflict_exception if the method, the source or the phase change while rankings exist
+     */
+    public function update_settings(\stdClass $page, array $settings): void {
+        if (array_key_exists('method', $settings)) {
+            $method = $settings['method'] === self::METHOD_VOTES ? self::METHOD_VOTES : self::METHOD_ORDER;
+            if ($method !== $this->get_method($page)) {
+                if ($this->has_answers($page)) {
+                    throw new conflict_exception('itemslocked', 'mootimetertool_ranking');
+                }
+                $this->set_tool_config($page, 'method', $method);
+                $this->queue_completion_recalculation((int) $page->instance);
+            }
+        }
+        foreach (['upvotesPerUser' => 'upvotesperuser', 'downvotesPerUser' => 'downvotesperuser'] as $key => $name) {
+            if (array_key_exists($key, $settings)) {
+                $this->set_tool_config($page, $name, (string) max(0, (int) $settings[$key]));
+            }
+        }
+        if (array_key_exists('showScores', $settings)) {
+            $this->set_tool_config($page, 'showscores', $settings['showScores'] ? '1' : '0');
+        }
+        if (array_key_exists('allowOwnVotes', $settings)) {
+            $this->set_tool_config($page, 'allowownvotes', $settings['allowOwnVotes'] ? '1' : '0');
+        }
+        $source = $settings['source'] ?? $this->get_source($page);
+        $source = $source === self::SOURCE_PARTICIPANTS ? self::SOURCE_PARTICIPANTS : self::SOURCE_TEACHER;
+        $phase = ($settings['phase'] ?? null) === self::PHASE_RANK ? self::PHASE_RANK : self::PHASE_COLLECT;
+        $phasechanged = array_key_exists('phase', $settings) && $source === self::SOURCE_PARTICIPANTS
+            && $phase !== $this->get_phase($page);
+        if (($source !== $this->get_source($page) || $phasechanged) && $this->has_answers($page)) {
+            // The rankings would not match the statements anymore.
+            throw new conflict_exception('itemslocked', 'mootimetertool_ranking');
+        }
+        if ($source !== $this->get_source($page)) {
+            $this->set_tool_config($page, 'source', $source);
+        }
+        if ($phasechanged) {
+            $this->set_tool_config($page, 'phase', $phase);
+        }
+        if (array_key_exists('itemsPerUser', $settings)) {
+            $this->set_tool_config($page, 'itemsperuser', (string) max(0, (int) $settings['itemsPerUser']));
+        }
+        $usecorrectorder = (bool) ($settings['useCorrectOrder'] ?? $this->uses_correct_order($page));
+        if ($usecorrectorder !== $this->uses_correct_order($page)) {
+            $this->set_tool_config($page, 'usecorrectorder', $usecorrectorder ? '1' : '0');
+            $this->queue_completion_recalculation((int) $page->instance);
+        }
+    }
+
+    /**
+     * Get the statements of a page in the order of the list.
+     *
+     * @param \stdClass $page
+     * @return \stdClass[] keyed by id
+     */
+    public function get_items(\stdClass $page): array {
+        global $DB;
+        return $DB->get_records('mootimetertool_ranking_items', ['pageid' => $page->id], 'sortorder ASC, id ASC');
+    }
+
+    /**
+     * Get a statement of a page.
+     *
+     * @param \stdClass $page
+     * @param int $itemid
+     * @return \stdClass
+     * @throws not_found_exception
+     */
+    public function get_item(\stdClass $page, int $itemid): \stdClass {
+        return $this->get_items($page)[$itemid] ?? throw new not_found_exception('itemnotfound', 'mootimetertool_ranking', $itemid);
+    }
+
+    /**
+     * Clean the text of a statement.
+     *
+     * @param mixed $text
+     * @param string $field name of the field for the validation error
+     * @return string
+     * @throws validation_exception if the text is empty or too long
+     */
+    protected function clean_text(mixed $text, string $field): string {
+        $text = trim(param::TEXT->clean((string) $text));
+        $error = null;
+        if ($text === '') {
+            $error = 'emptyitem';
+        } else if (\core_text::strlen($text) > self::MAX_LENGTH) {
+            $error = 'itemtoolong';
+        }
+        if ($error) {
+            throw new validation_exception($error, 'mootimetertool_ranking', self::MAX_LENGTH, [
+                ['field' => $field, 'message' => get_string($error, 'mootimetertool_ranking', self::MAX_LENGTH)],
+            ]);
+        }
+        return $text;
+    }
+
+    /**
+     * Replace the statements of a page as a moderator.
+     *
+     * Once rankings exist, only the texts can be changed: statements can not be added, removed or reordered.
+     *
+     * @param \stdClass $page
+     * @param array[] $items in the new order, with the key text and the key id for existing statements
+     * @throws validation_exception|conflict_exception
+     */
+    public function replace_items(\stdClass $page, array $items): void {
+        global $DB, $USER;
+
+        $existing = $this->get_items($page);
+        if (count($items) > self::MAX_ITEMS) {
+            throw new validation_exception('toomanyitems', 'mootimetertool_ranking', self::MAX_ITEMS, [
+                ['field' => 'items', 'message' => get_string('toomanyitems', 'mootimetertool_ranking', self::MAX_ITEMS)],
+            ]);
+        }
+        $records = [];
+        foreach (array_values($items) as $index => $item) {
+            $id = (int) ($item['id'] ?? 0);
+            if ($id && !isset($existing[$id])) {
+                throw new validation_exception('itemnotfound', 'mootimetertool_ranking', $id, [
+                    ['field' => "items[$index].id", 'message' => get_string('itemnotfound', 'mootimetertool_ranking', $id)],
+                ]);
+            }
+            $records[] = (object) [
+                'id' => $id,
+                'pageid' => $page->id,
+                'sortorder' => $index,
+                'text' => $this->clean_text($item['text'] ?? '', "items[$index].text"),
+                'timemodified' => self::now(),
+            ];
+        }
+        $structurechanged = array_column($records, 'id') !== array_map('intval', array_keys($existing));
+        if ($structurechanged && $this->has_answers($page)) {
+            throw new conflict_exception('itemslocked', 'mootimetertool_ranking');
+        }
+
+        $removed = array_diff(array_keys($existing), array_column($records, 'id'));
+        $transaction = $DB->start_delegated_transaction();
+        foreach ($records as $record) {
+            if ($record->id) {
+                $DB->update_record('mootimetertool_ranking_items', $record);
+            } else {
+                unset($record->id);
+                $record->usermodified = $USER->id;
+                $record->suggested = 0;
+                $record->timecreated = self::now();
+                $DB->insert_record('mootimetertool_ranking_items', $record);
+            }
+        }
+        if ($removed) {
+            [$insql, $params] = $DB->get_in_or_equal($removed, SQL_PARAMS_NAMED);
+            $DB->delete_records_select('mootimetertool_ranking_items', "id $insql", $params);
+        }
+        $transaction->allow_commit();
+        $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
+    }
+
+    /**
+     * Add a statement as a moderator at the end of the list.
+     *
+     * @param \stdClass $page
+     * @param string $text
+     * @return \stdClass the new statement
+     * @throws conflict_exception|validation_exception
+     */
+    public function add_item(\stdClass $page, string $text): \stdClass {
+        global $USER;
+
+        if ($this->has_answers($page)) {
+            throw new conflict_exception('itemslocked', 'mootimetertool_ranking');
+        }
+        return $this->insert_item($page, $this->clean_text($text, 'text'), (int) $USER->id, false);
+    }
+
+    /**
+     * Correct the text of a statement as a moderator. This is possible also once rankings exist.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $item
+     * @param string $text
+     * @return \stdClass the changed statement
+     * @throws validation_exception
+     */
+    public function update_item(\stdClass $page, \stdClass $item, string $text): \stdClass {
+        global $DB;
+
+        $DB->update_record('mootimetertool_ranking_items', (object) [
+            'id' => $item->id,
+            'text' => $this->clean_text($text, 'text'),
+            'timemodified' => self::now(),
+        ]);
+        $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
+        return $this->get_item($page, (int) $item->id);
+    }
+
+    /**
+     * Store a new statement at the end of the list.
+     *
+     * @param \stdClass $page
+     * @param string $text the cleaned text
+     * @param int $userid the author
+     * @param bool $suggested whether a participant suggested the statement
+     * @return \stdClass
+     */
+    protected function insert_item(\stdClass $page, string $text, int $userid, bool $suggested): \stdClass {
+        global $DB;
+
+        $items = $this->get_items($page);
+        if (count($items) >= self::MAX_ITEMS) {
+            throw new conflict_exception('toomanyitems', 'mootimetertool_ranking', self::MAX_ITEMS);
+        }
+        $texts = array_map(fn(\stdClass $item): string => \core_text::strtolower($item->text), $items);
+        if (in_array(\core_text::strtolower($text), $texts, true)) {
+            throw new conflict_exception('duplicateitem', 'mootimetertool_ranking');
+        }
+        $id = $DB->insert_record('mootimetertool_ranking_items', (object) [
+            'pageid' => $page->id,
+            'usermodified' => $userid,
+            'suggested' => $suggested ? 1 : 0,
+            'text' => $text,
+            'sortorder' => $items ? (int) max(array_column($items, 'sortorder')) + 1 : 0,
+            'timecreated' => self::now(),
+            'timemodified' => self::now(),
+        ]);
+        $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+        return $this->get_item($page, (int) $id);
+    }
+
+    /**
+     * Suggest a statement as a participant in the collection phase.
+     *
+     * @param \stdClass $page
+     * @param string $text
+     * @return \stdClass the new statement
+     * @throws conflict_exception|validation_exception
+     */
+    public function suggest_item(\stdClass $page, string $text): \stdClass {
+        global $USER;
+
+        $this->require_submission_open($page);
+        if ($this->get_phase($page) !== self::PHASE_COLLECT) {
+            throw new conflict_exception('notcollecting', 'mootimetertool_ranking');
+        }
+        $text = $this->clean_text($text, 'text');
+        $own = array_filter(
+            $this->get_items($page),
+            fn(\stdClass $item): bool => !empty($item->suggested) && (int) $item->usermodified === (int) $USER->id
+        );
+        $limit = $this->get_items_per_user($page);
+        if ($limit && count($own) >= $limit) {
+            throw new conflict_exception('toomanysuggestions', 'mootimetertool_ranking', $limit);
+        }
+        return $this->insert_item($page, $text, (int) $USER->id, true);
+    }
+
+    /**
+     * Delete a statement. Participants delete their own suggestions in the collection phase.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $item
+     * @throws conflict_exception if rankings exist
+     */
+    public function delete_item(\stdClass $page, \stdClass $item): void {
+        global $DB;
+
+        if ($this->has_answers($page)) {
+            throw new conflict_exception('itemslocked', 'mootimetertool_ranking');
+        }
+        $DB->delete_records('mootimetertool_ranking_items', ['id' => $item->id]);
+        $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+    }
+
+    /**
+     * Store the ranking of the current user, replacing the previous one.
+     *
+     * @param \stdClass $page
+     * @param int[] $itemids all statements of the page, the first one on the first place
+     * @return array the stored response, see {@see self::get_responses()}
+     * @throws conflict_exception|validation_exception
+     */
+    public function submit_response(\stdClass $page, array $itemids): array {
+        global $USER;
+
+        $this->require_ranking_open($page, self::METHOD_ORDER);
+        $itemids = array_map('intval', array_values($itemids));
+        $expected = array_map('intval', array_keys($this->get_items($page)));
+        $sorted = $itemids;
+        sort($sorted);
+        sort($expected);
+        if (!$expected || $sorted !== $expected) {
+            throw new validation_exception('incompleteranking', 'mootimetertool_ranking', null, [
+                ['field' => 'itemIds', 'message' => get_string('incompleteranking', 'mootimetertool_ranking')],
+            ]);
+        }
+
+        $records = [];
+        foreach ($itemids as $index => $itemid) {
+            $records[] = (object) ['pageid' => $page->id, 'itemid' => $itemid, 'value' => $index + 1];
+        }
+        $this->store_answer('mootimetertool_ranking_answers', $records, true);
+        return $this->get_responses($page)[(int) $USER->id];
+    }
+
+    /**
+     * Require that the current user can rank the page with the given method.
+     *
+     * @param \stdClass $page
+     * @param string $method one of the METHOD_ constants
+     * @throws conflict_exception
+     */
+    protected function require_ranking_open(\stdClass $page, string $method): void {
+        $this->require_submission_open($page);
+        if ($this->get_phase($page) !== self::PHASE_RANK) {
+            throw new conflict_exception('notranking', 'mootimetertool_ranking');
+        }
+        if ($this->get_method($page) !== $method) {
+            throw new conflict_exception('wrongmethod', 'mootimetertool_ranking');
+        }
+    }
+
+    /**
+     * Set the vote of the current user for a statement.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $item
+     * @param int $value 1 for up, -1 for down, 0 to withdraw the vote
+     * @param bool $ismoderator moderators may always vote for their own statements
+     * @throws conflict_exception|validation_exception
+     */
+    public function vote(\stdClass $page, \stdClass $item, int $value, bool $ismoderator = false): void {
+        global $DB, $USER;
+
+        $this->require_ranking_open($page, self::METHOD_VOTES);
+        if (!in_array($value, [-1, 0, 1], true)) {
+            throw new validation_exception('invalidvote', 'mootimetertool_ranking', null, [
+                ['field' => 'value', 'message' => get_string('invalidvote', 'mootimetertool_ranking')],
+            ]);
+        }
+        $own = !empty($item->suggested) && (int) $item->usermodified === (int) $USER->id;
+        if ($own && !$ismoderator && !$this->allows_own_votes($page)) {
+            throw new conflict_exception('ownitem', 'mootimetertool_ranking');
+        }
+        $own = $this->get_responses($page)[(int) $USER->id]['values'] ?? [];
+        $limit = $this->get_vote_limits($page)[$value] ?? 0;
+        unset($own[(int) $item->id]);
+        $used = count(array_keys($own, $value, true));
+        if ($value && $limit && $used >= $limit) {
+            throw new conflict_exception($value > 0 ? 'noupvotesleft' : 'nodownvotesleft', 'mootimetertool_ranking');
+        }
+
+        $conditions = ['itemid' => $item->id, 'usermodified' => $USER->id];
+        $record = $DB->get_record('mootimetertool_ranking_answers', $conditions);
+        if ($value === 0) {
+            $DB->delete_records('mootimetertool_ranking_answers', $conditions);
+        } else if ($record) {
+            $DB->update_record('mootimetertool_ranking_answers', (object) [
+                'id' => $record->id,
+                'value' => $value,
+                'timemodified' => self::now(),
+            ]);
+        } else {
+            $DB->insert_record('mootimetertool_ranking_answers', (object) ($conditions + [
+                'pageid' => $page->id,
+                'value' => $value,
+                'timecreated' => self::now(),
+                'timemodified' => 0,
+            ]));
+        }
+        $this->clear_caches((int) $page->id);
+        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
+        $this->update_completion((int) $page->instance, (int) $USER->id);
+    }
+
+    /**
+     * Get the rankings of a page grouped by participant.
+     *
+     * @param \stdClass $page
+     * @return array[] keyed by user id, with the keys id (of the first answer, it identifies the response without revealing
+     *                 the participant), userid, timecreated, values (place or vote by statement id) and itemids (sorted:
+     *                 in the order of the ranking, voted: up votes first)
+     */
+    public function get_responses(\stdClass $page): array {
+        $responses = [];
+        foreach ($this->get_answers('mootimetertool_ranking_answers', $page->id) as $answer) {
+            $userid = (int) $answer->usermodified;
+            $responses[$userid] ??= [
+                'id' => (int) $answer->id,
+                'userid' => $userid,
+                'timecreated' => (int) $answer->timecreated,
+                'values' => [],
+            ];
+            $responses[$userid]['values'][(int) $answer->itemid] = (int) $answer->value;
+        }
+        $votes = $this->get_method($page) === self::METHOD_VOTES;
+        foreach ($responses as $userid => $response) {
+            $values = $response['values'];
+            $votes ? arsort($values) : asort($values);
+            $responses[$userid]['itemids'] = array_keys($values);
+        }
+        return $responses;
+    }
+
+    /**
+     * Get a response.
+     *
+     * @param \stdClass $page
+     * @param int $responseid
+     * @return array see {@see self::get_responses()}
+     * @throws not_found_exception
+     */
+    public function get_response(\stdClass $page, int $responseid): array {
+        foreach ($this->get_responses($page) as $response) {
+            if ($response['id'] === $responseid) {
+                return $response;
+            }
+        }
+        throw new not_found_exception('responsenotfound', 'mootimetertool_ranking', $responseid);
+    }
+
+    /**
+     * Delete the ranking of a response.
+     *
+     * @param \stdClass $page
+     * @param array $response see {@see self::get_responses()}
+     */
+    public function delete_response(\stdClass $page, array $response): void {
+        $this->delete_answers($page, ['usermodified' => $response['userid']]);
+    }
+
+    /**
+     * Count the statements a ranking puts on the correct place.
+     *
+     * @param int[] $itemids the ranking
+     * @param int[] $correct the correct order
+     * @return int
+     */
+    public static function count_correct(array $itemids, array $correct): int {
+        return count(array_intersect_assoc(array_values($itemids), array_values($correct)));
+    }
+
+    #[\Override]
+    public function get_correct_pageids(array $pageids, int $userid): array {
+        $correct = [];
+        foreach ($pageids as $pageid) {
+            $page = $this->get_page($pageid);
+            if (!$this->uses_correct_order($page)) {
+                continue;
+            }
+            $response = $this->get_responses($page)[$userid] ?? null;
+            $solution = array_map('intval', array_keys($this->get_items($page)));
+            if ($response && $solution && $response['itemids'] === $solution) {
+                $correct[] = $pageid;
+            }
+        }
+        return $correct;
+    }
+
+    /**
+     * Export a statement.
+     *
+     * @param \stdClass $item
+     * @param access $access
+     * @return array
+     */
+    protected function export_item(\stdClass $item, access $access): array {
+        global $USER;
+        return [
+            'id' => (int) $item->id,
+            'text' => (string) $item->text,
+            'suggested' => !empty($item->suggested),
+            'isOwn' => !empty($item->suggested) && (int) $item->usermodified === (int) $USER->id,
+        ];
+    }
+
+    /**
+     * Export the settings, the statements and the own ranking or votes.
+     *
+     * Moderators get the statements in the order of the list. Participants get them in the collection phase in the
+     * order of suggestion, in the ranking phase in their own ranking or, before they ranked, in a pseudo-random order
+     * of their own, so neither the list nor the correct order influences them.
+     *
+     * @param access $access access to the page
+     * @return array
+     */
+    public function export_page_data(access $access): array {
+        global $USER;
+
+        $page = $access->get_page();
+        $phase = $this->get_phase($page);
+        $method = $this->get_method($page);
+        $items = $this->get_items($page);
+        $response = $this->get_responses($page)[(int) $USER->id] ?? null;
+        $own = $method === self::METHOD_ORDER ? $response['itemids'] ?? [] : [];
+        if (!$access->ismoderator && $phase === self::PHASE_RANK) {
+            if ($own) {
+                $items = array_map(fn(int $id): \stdClass => $items[$id], $own);
+            } else {
+                $items = $this->order_anonymously($page, $items, fn(\stdClass $item): int => (int) $item->id, (string) $USER->id);
+            }
+        } else if (!$access->ismoderator) {
+            usort($items, fn(\stdClass $a, \stdClass $b): int => $a->id <=> $b->id);
+        }
+        $suggested = count(array_filter($this->get_items($page), fn(\stdClass $item): bool => !empty($item->suggested)
+            && (int) $item->usermodified === (int) $USER->id));
+        $limit = $this->get_items_per_user($page);
+        $votelimits = $this->get_vote_limits($page);
+        $ownvotes = $method === self::METHOD_VOTES ? $response['values'] ?? [] : [];
+        $votesleft = fn(int $value): ?int => $votelimits[$value]
+            ? max(0, $votelimits[$value] - count(array_keys($ownvotes, $value, true)))
+            : null;
+        $scores = $method === self::METHOD_VOTES && ($access->ismoderator || $this->shows_scores($page))
+            ? $this->get_scores($page)
+            : null;
+
+        return [
+            'pageId' => (int) $page->id,
+            'method' => $method,
+            'source' => $this->get_source($page),
+            'phase' => $phase,
+            'useCorrectOrder' => $this->uses_correct_order($page),
+            'itemsPerUser' => $limit,
+            'suggestionsLeft' => $limit ? max(0, $limit - $suggested) : null,
+            'upvotesPerUser' => $votelimits[1],
+            'downvotesPerUser' => $votelimits[-1],
+            'upvotesLeft' => $votesleft(1),
+            'downvotesLeft' => $votesleft(-1),
+            'showScores' => $this->shows_scores($page),
+            'allowOwnVotes' => $this->allows_own_votes($page),
+            'items' => array_values(array_map(fn(\stdClass $item): array => $this->export_item($item, $access) + [
+                'myVote' => $ownvotes[(int) $item->id] ?? 0,
+                'score' => $scores === null ? null : $scores[(int) $item->id]['score'],
+            ], $items)),
+            'ownRanking' => $own,
+        ];
+    }
+
+    /**
+     * Export responses, loading the names of the participants at once.
+     *
+     * @param \stdClass $page
+     * @param array[] $responses see {@see self::get_responses()}
+     * @return array[]
+     */
+    public function export_responses(\stdClass $page, array $responses): array {
+        $names = $this->get_participant_names($page, array_column($responses, 'userid'));
+        // The time of anonymous rankings could be matched with the completion times of the participants.
+        $anonymous = $this->is_anonymous($page);
+        $solution = $this->uses_correct_order($page) ? array_map('intval', array_keys($this->get_items($page))) : null;
+        return array_map(fn(array $response): array => [
+            'id' => $response['id'],
+            'fullName' => $names[$response['userid']],
+            'itemIds' => $response['itemids'],
+            'votes' => array_map(
+                fn(int $itemid, int $value): array => ['itemId' => $itemid, 'value' => $value],
+                array_keys($response['values']),
+                array_values($response['values'])
+            ),
+            'correctCount' => $solution === null ? null : self::count_correct($response['itemids'], $solution),
+            'createdAt' => $anonymous ? null : api_util::format_datetime($response['timecreated']),
+        ], array_values($responses));
+    }
+
+    /**
+     * Count the votes of the statements of a page.
+     *
+     * @param \stdClass $page
+     * @return array[] keyed by statement id, with the keys up, down and score (up minus down)
+     */
+    public function get_scores(\stdClass $page): array {
+        $scores = array_fill_keys(array_keys($this->get_items($page)), ['up' => 0, 'down' => 0, 'score' => 0]);
+        foreach ($this->get_answers('mootimetertool_ranking_answers', $page->id) as $answer) {
+            if (isset($scores[$answer->itemid])) {
+                $scores[$answer->itemid][(int) $answer->value > 0 ? 'up' : 'down']++;
+                $scores[$answer->itemid]['score'] += (int) $answer->value;
+            }
+        }
+        return $scores;
+    }
+
+    /**
+     * Calculate the result of the group.
+     *
+     * Sorted statements are ordered by their average place, voted ones by their score.
+     *
+     * @param \stdClass $page
+     * @return array with the keys items (in the order of the group ranking, each with id, text, averagePosition, count,
+     *               correctPosition, correctCount, up, down and score), responses and fullyCorrect (null without correct
+     *               order)
+     */
+    public function calculate_results(\stdClass $page): array {
+        if ($this->get_method($page) === self::METHOD_VOTES) {
+            $items = $this->get_items($page);
+            $result = [];
+            foreach ($this->get_scores($page) as $id => $score) {
+                $result[] = [
+                    'id' => (int) $id,
+                    'text' => (string) $items[$id]->text,
+                    'averagePosition' => null,
+                    'count' => $score['up'] + $score['down'],
+                    'correctPosition' => null,
+                    'correctCount' => null,
+                ] + $score;
+            }
+            // Ties keep the order of the list.
+            usort($result, fn(array $a, array $b): int => $b['score'] <=> $a['score']);
+            return ['items' => $result, 'responses' => count($this->get_responses($page)), 'fullyCorrect' => null];
+        }
+
+        $items = $this->get_items($page);
+        $solution = $this->uses_correct_order($page) ? array_map('intval', array_keys($items)) : null;
+        $positions = array_fill_keys(array_keys($items), []);
+        $responses = $this->get_responses($page);
+        $fullycorrect = 0;
+        foreach ($responses as $response) {
+            foreach ($response['itemids'] as $index => $itemid) {
+                $positions[$itemid][] = $index + 1;
+            }
+            if ($solution !== null && $response['itemids'] === $solution) {
+                $fullycorrect++;
+            }
+        }
+
+        $result = [];
+        $index = 0;
+        foreach ($items as $id => $item) {
+            $count = count($positions[$id]);
+            $result[] = [
+                'id' => (int) $id,
+                'text' => (string) $item->text,
+                'averagePosition' => $count ? round(array_sum($positions[$id]) / $count, 2) : null,
+                'count' => $count,
+                'correctPosition' => $solution === null ? null : $index + 1,
+                'correctCount' => $solution === null ? null : count(array_keys($positions[$id], $index + 1, true)),
+                'up' => null,
+                'down' => null,
+                'score' => null,
+            ];
+            $index++;
+        }
+        // Statements without rankings come last, ties keep the order of the list.
+        usort($result, fn(array $a, array $b): int => [$a['averagePosition'] === null, $a['averagePosition']]
+            <=> [$b['averagePosition'] === null, $b['averagePosition']]);
+
+        return [
+            'items' => $result,
+            'responses' => count($responses),
+            'fullyCorrect' => $solution === null ? null : $fullycorrect,
+        ];
+    }
+
+    /**
+     * Export the result of the group, if the current user may see the results.
+     *
+     * @param access $access access to the page
+     * @return array
+     */
+    public function export_results(access $access): array {
+        $page = $access->get_page();
+        $available = $this->can_view_results($page, $access->ismoderator);
+        $results = $available ? $this->calculate_results($page) : ['items' => [], 'responses' => 0, 'fullyCorrect' => null];
+        return ['available' => $available, 'useCorrectOrder' => $this->uses_correct_order($page)] + $results;
+    }
+
+    #[\Override]
+    public function export_results_csv(\stdClass $page, context_module $context): array {
+        $results = $this->calculate_results($page);
+        $votes = $this->get_method($page) === self::METHOD_VOTES;
+        $summary = [];
+        foreach ($results['items'] as $place => $item) {
+            $summary[] = $votes
+                ? [$place + 1, $item['text'], $item['score'], $item['up'], $item['down']]
+                : [$place + 1, $item['text'], $item['averagePosition'] ?? '', $item['correctPosition'] ?? ''];
+        }
+
+        $items = $this->get_items($page);
+        $responses = $this->get_responses($page);
+        $anonymous = $this->is_anonymous($page);
+        if ($anonymous) {
+            $responses = $this->order_anonymously($page, $responses, fn(array $response): int => $response['userid']);
+        }
+        $names = $this->get_participant_names($page, array_column($responses, 'userid'));
+        $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');
+        $rankings = [];
+        foreach ($responses as $response) {
+            $describe = $votes
+                ? fn(int $id): string => ($response['values'][$id] > 0 ? '+ ' : '- ') . $items[$id]->text
+                : fn(int $id): string => $items[$id]->text;
+            $rankings[] = [
+                $names[$response['userid']],
+                implode($votes ? ', ' : ' > ', array_map($describe, $response['itemids'])),
+                $anonymous ? '' : userdate($response['timecreated'], $timeformat),
+            ];
+        }
+
+        return [
+            [
+                'columns' => $votes ? [
+                    get_string('place', 'mootimetertool_ranking'),
+                    get_string('item', 'mootimetertool_ranking'),
+                    get_string('score', 'mootimetertool_ranking'),
+                    get_string('upvotes', 'mootimetertool_ranking'),
+                    get_string('downvotes', 'mootimetertool_ranking'),
+                ] : [
+                    get_string('place', 'mootimetertool_ranking'),
+                    get_string('item', 'mootimetertool_ranking'),
+                    get_string('averageposition', 'mootimetertool_ranking'),
+                    get_string('correctposition', 'mootimetertool_ranking'),
+                ],
+                'rows' => $summary,
+            ],
+            [
+                'columns' => [
+                    get_string('csv_participant', 'mod_mootimeter'),
+                    get_string($votes ? 'votes' : 'ranking', 'mootimetertool_ranking'),
+                    get_string('csv_time', 'mod_mootimeter'),
+                ],
+                'rows' => $rankings,
+            ],
+        ];
+    }
+}

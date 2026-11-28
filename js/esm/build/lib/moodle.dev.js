@@ -9,6 +9,7 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import { requireAsync } from "@moodle/lms/core/amd";
+import { mountReactApp } from "@moodle/lms/core/mount";
 import { getString } from "@moodle/lms/core/stringUtils";
 import { ApiError } from "./api";
 async function formatUserDates(timestamps) {
@@ -74,6 +75,19 @@ async function showModalForm(formClass, args, title, onSubmitted, returnFocus = 
   await form.show();
 }
 __name(showModalForm, "showModalForm");
+async function showReactModal(title, component, props, large = false) {
+  const [Modal, ModalEvents] = await Promise.all([
+    requireAsync("core/modal"),
+    requireAsync("core/modal_events")
+  ]);
+  const modal = await Modal.create({ title, body: "", large, show: true, removeOnClose: true });
+  const container = document.createElement("div");
+  container.className = "mootimeter-modal-content";
+  modal.getBody().get(0).append(container);
+  const unmount = mountReactApp(container, component, { ...props, close: /* @__PURE__ */ __name(() => modal.hide(), "close") });
+  modal.getRoot().on(ModalEvents.hidden, unmount);
+}
+__name(showReactModal, "showReactModal");
 export {
   addToast,
   confirmDelete,
@@ -81,6 +95,7 @@ export {
   enableEditMode,
   formatUserDates,
   notifyFilterContentUpdated,
-  showModalForm
+  showModalForm,
+  showReactModal
 };
 //# sourceMappingURL=moodle.dev.js.map

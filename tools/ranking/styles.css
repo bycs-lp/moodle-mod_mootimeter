@@ -1,0 +1,127 @@
+#mootimeter-main-container .mootimetertool-ranking-content {
+    text-align: start;
+}
+
+#mootimeter-main-container .mootimetertool-ranking,
+#mootimeter-main-container .mootimetertool-ranking-suggest {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-suggest {
+    flex-direction: row;
+    margin-bottom: 1rem;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-list,
+.mootimetertool-ranking-modal .mootimetertool-ranking-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-entry,
+.mootimetertool-ranking-modal .mootimetertool-ranking-entry {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    background-color: var(--bs-body-bg);
+}
+
+#mootimeter-main-container .mootimetertool-ranking-entry[draggable="true"],
+.mootimetertool-ranking-modal .mootimetertool-ranking-entry[draggable="true"] {
+    cursor: grab;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-dragged,
+.mootimetertool-ranking-modal .mootimetertool-ranking-dragged {
+    opacity: 0.4;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-over,
+.mootimetertool-ranking-modal .mootimetertool-ranking-over {
+    border-color: var(--bs-primary);
+    border-width: 2px;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-place,
+.mootimetertool-ranking-modal .mootimetertool-ranking-place {
+    min-width: 2rem;
+    font-size: 1.25rem;
+    font-weight: bold;
+    text-align: center;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-handle,
+.mootimetertool-ranking-modal .mootimetertool-ranking-handle {
+    color: var(--bs-secondary-color);
+}
+
+#mootimeter-main-container .mootimetertool-ranking-text,
+.mootimetertool-ranking-modal .mootimetertool-ranking-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-buttons,
+.mootimetertool-ranking-modal .mootimetertool-ranking-buttons {
+    display: flex;
+    flex-shrink: 0;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-bar {
+    display: block;
+    height: 0.5rem;
+    margin: 0.25rem 0;
+    border-radius: 0.25rem;
+    background-color: var(--bs-primary);
+}
+
+#mootimeter-main-container.fullscreen .mootimetertool-ranking-results .mootimetertool-ranking-text {
+    font-size: 1.5rem;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-negative {
+    background-color: var(--bs-danger);
+}
+
+#mootimeter-main-container .mootimetertool-ranking-score {
+    min-width: 2.5rem;
+    font-size: 1.25rem;
+    font-weight: bold;
+    text-align: center;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-phase {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+/* Next to the tool name, aligned to the right. */
+#mootimeter-main-container .mootimetertool-ranking-phasetoggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-phasetoggle .active {
+    color: var(--bs-body-color);
+    font-weight: bold;
+}
+
+/* Both phases are equal, a check mark or cross would suggest on and off. */
+#mootimeter-main-container .mootimetertool-ranking-phasetoggle .mds-switch-icon {
+    display: none;
+}

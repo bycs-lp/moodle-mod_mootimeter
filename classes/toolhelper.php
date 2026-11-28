@@ -218,15 +218,16 @@ abstract class toolhelper extends helper {
      * @param \stdClass $page
      * @param array $items answers
      * @param \Closure $idof returns the id of an answer
+     * @param string $salt changes the order, e.g. to get another order for each user
      * @return array the answers in a pseudo-random order
      */
-    public function order_anonymously(\stdClass $page, array $items, \Closure $idof): array {
+    public function order_anonymously(\stdClass $page, array $items, \Closure $idof, string $salt = ''): array {
         $key = get_config('mod_mootimeter', 'anonymousorderkey');
         if (!$key) {
             $key = random_string(32);
             set_config('anonymousorderkey', $key, 'mod_mootimeter');
         }
-        $rank = fn($item): string => hash_hmac('sha256', $page->id . ':' . $idof($item), $key);
+        $rank = fn($item): string => hash_hmac('sha256', $page->id . ':' . $salt . ':' . $idof($item), $key);
         usort($items, fn($a, $b): int => strcmp($rank($a), $rank($b)));
         return $items;
     }

@@ -134,6 +134,8 @@ export function FormattedHtml({html, tag = 'span', className = ''}: FormattedHtm
 type QuestionHeaderProps = {
     page: PageInfo;
     children?: ReactNode;
+    // Small buttons of moderators next to the tool name.
+    actions?: ReactNode;
 };
 
 /**
@@ -142,11 +144,12 @@ type QuestionHeaderProps = {
  * @param {QuestionHeaderProps} props
  * @returns {React.JSX.Element}
  */
-export function QuestionHeader({page, children}: QuestionHeaderProps): React.JSX.Element {
+export function QuestionHeader({page, children, actions}: QuestionHeaderProps): React.JSX.Element {
     const s = useStrings('mod_mootimeter', ['submissionclosed']);
+    const pill = <div className="mootimeter-pill"><span>{page.toolName}</span></div>;
     return (
         <div className="mootimeter-colcontent-preview-header filter_mathjaxloader_equation">
-            <div className="mootimeter-pill"><span>{page.toolName}</span></div>
+            {actions ? <div className="mootimeter-header-actions">{pill}{actions}</div> : pill}
             <FormattedHtml tag="h4" html={page.questionHtml} />
             {!page.submissionOpen && <Notification type="info" icon="fa-lock" text={s.submissionclosed} />}
             {children}

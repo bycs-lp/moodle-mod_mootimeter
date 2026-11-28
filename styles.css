@@ -1239,3 +1239,10 @@
     border: 2px solid #00c431;
     background-color: var(--mootimeter-success-bg);
 }
+
+.mootimeter-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}

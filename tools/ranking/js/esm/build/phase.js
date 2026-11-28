@@ -1,0 +1,9 @@
+import{Switch as c}from"@moodlehq/design-system";import{patch as h}from"@moodle/lms/mod_mootimeter/lib/api";import{useStrings as n}from"@moodle/lms/mod_mootimeter/lib/hooks";import{displayError as p}from"@moodle/lms/mod_mootimeter/lib/moodle";import{COMPONENT as s}from"./types";import{jsx as o,jsxs as i}from"react/jsx-runtime";/**
+ * Switching the phase of a ranking page with statements of the participants: a toggle on the page, a button in the
+ * settings.
+ *
+ * @module     mootimetertool_ranking/phase
+ * @copyright  2026 ISB Bayern
+ * @author     Dr. Peter Mayer
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */const l=({page:e,data:a})=>!e.hasAnswers&&(a.phase==="rank"||a.items.length>1),r=({page:e,data:a,refresh:t})=>{h(s,`/pages/${e.id}`,{phase:a.phase==="collect"?"rank":"collect"}).then(t).catch(p)};function u(e){const a=n(s,["phasetoggle","phasetoggle_collect","phasetoggle_rank"]);if(e.data.source!=="participants")return null;const t=e.data.phase==="rank";return i("div",{className:"mootimetertool-ranking-phasetoggle","data-region":"phasetoggle",children:[o("span",{className:t?"":"active","aria-hidden":"true",children:a.phasetoggle_collect}),o(c,{label:a.phasetoggle,hideLabel:!0,checked:t,disabled:!l(e),onChange:()=>r(e)}),o("span",{className:t?"active":"","aria-hidden":"true",children:a.phasetoggle_rank})]})}function f(e){const a=n(s,["phase_collect","phase_rank","startranking","startcollecting"]),t=e.data.phase==="collect";return i("div",{"data-region":"phase",children:[o("p",{className:"mb-2",children:t?a.phase_collect:a.phase_rank}),!e.page.hasAnswers&&o("button",{type:"button",className:"mootimeter-btn mootimeter-btn-full",disabled:!l(e),onClick:()=>r(e),children:t?a.startranking:a.startcollecting})]})}export{f as PhaseButton,u as PhaseToggle};

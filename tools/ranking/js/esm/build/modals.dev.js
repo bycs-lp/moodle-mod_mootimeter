@@ -1,0 +1,160 @@
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+import { jsxDEV } from "react/jsx-dev-runtime";
+/**
+ * Modals of moderators: add a statement and define the correct order.
+ *
+ * @module     mootimetertool_ranking/modals
+ * @copyright  2026 ISB Bayern
+ * @author     Dr. Peter Mayer
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+import { useState } from "react";
+import { ApiError, post, put } from "@moodle/lms/mod_mootimeter/lib/api";
+import { useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
+import { addToast, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
+import Sortable from "./sortable";
+import { COMPONENT } from "./types";
+function AddItemModal({ pageId, onChanged, close }) {
+  const s = useStrings(COMPONENT, ["additem", "additem_placeholder", "itemadded"]);
+  const c = useStrings("core", ["closebuttontitle"]);
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState("");
+  const add = /* @__PURE__ */ __name(async (e) => {
+    e.preventDefault();
+    try {
+      await post(COMPONENT, `/pages/${pageId}/items`, { text });
+      addToast(s.itemadded.replace("{$a}", text.trim()));
+      setText("");
+      setProblem("");
+      onChanged();
+    } catch (error) {
+      if (error instanceof ApiError && [409, 422].includes(error.status)) {
+        setProblem(error.message);
+      } else {
+        displayError(error);
+      }
+    }
+  }, "add");
+  return /* @__PURE__ */ jsxDEV("form", { onSubmit: add, children: [
+    /* @__PURE__ */ jsxDEV("div", { className: "input-group", children: [
+      /* @__PURE__ */ jsxDEV(
+        "input",
+        {
+          type: "text",
+          className: "form-control",
+          maxLength: 255,
+          "aria-label": s.additem_placeholder,
+          placeholder: s.additem_placeholder,
+          value: text,
+          autoFocus: true,
+          onChange: (e) => {
+            setText(e.target.value);
+            setProblem("");
+          }
+        },
+        void 0,
+        false,
+        {
+          fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+          lineNumber: 69,
+          columnNumber: 17
+        },
+        this
+      ),
+      /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "btn btn-primary", disabled: !text.trim(), children: s.additem }, void 0, false, {
+        fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+        lineNumber: 82,
+        columnNumber: 17
+      }, this)
+    ] }, void 0, true, {
+      fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+      lineNumber: 68,
+      columnNumber: 13
+    }, this),
+    problem && /* @__PURE__ */ jsxDEV("div", { className: "alert alert-warning mt-2 mb-0", role: "alert", children: problem }, void 0, false, {
+      fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+      lineNumber: 84,
+      columnNumber: 25
+    }, this),
+    /* @__PURE__ */ jsxDEV("div", { className: "d-flex justify-content-end mt-3", children: /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-secondary", onClick: close, children: c.closebuttontitle }, void 0, false, {
+      fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+      lineNumber: 86,
+      columnNumber: 17
+    }, this) }, void 0, false, {
+      fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+      lineNumber: 85,
+      columnNumber: 13
+    }, this)
+  ] }, void 0, true, {
+    fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+    lineNumber: 67,
+    columnNumber: 9
+  }, this);
+}
+__name(AddItemModal, "AddItemModal");
+function CorrectOrderModal({ pageId, items, onChanged, close }) {
+  const s = useStrings(COMPONENT, ["correctorder_undefined", "savecorrectorder"]);
+  const c = useStrings("core", ["cancel"]);
+  const [order, setOrder] = useState(items);
+  const save = /* @__PURE__ */ __name(async () => {
+    try {
+      await put(COMPONENT, `/pages/${pageId}/items`, { items: order.map(({ id, text }) => ({ id, text })) });
+      onChanged();
+      close();
+    } catch (error) {
+      displayError(error);
+    }
+  }, "save");
+  return /* @__PURE__ */ jsxDEV("div", { className: "mootimetertool-ranking-modal", children: [
+    /* @__PURE__ */ jsxDEV("p", { children: s.correctorder_undefined }, void 0, false, {
+      fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+      lineNumber: 121,
+      columnNumber: 13
+    }, this),
+    /* @__PURE__ */ jsxDEV(
+      Sortable,
+      {
+        items: order,
+        keyOf: (item) => item.id,
+        labelOf: (item) => item.text,
+        render: (item) => item.text,
+        onChange: setOrder
+      },
+      void 0,
+      false,
+      {
+        fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+        lineNumber: 122,
+        columnNumber: 13
+      },
+      this
+    ),
+    /* @__PURE__ */ jsxDEV("div", { className: "d-flex justify-content-end gap-2 mt-3", children: [
+      /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-secondary", onClick: close, children: c.cancel }, void 0, false, {
+        fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+        lineNumber: 130,
+        columnNumber: 17
+      }, this),
+      /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-primary", onClick: save, children: s.savecorrectorder }, void 0, false, {
+        fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+        lineNumber: 131,
+        columnNumber: 17
+      }, this)
+    ] }, void 0, true, {
+      fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+      lineNumber: 129,
+      columnNumber: 13
+    }, this)
+  ] }, void 0, true, {
+    fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+    lineNumber: 120,
+    columnNumber: 9
+  }, this);
+}
+__name(CorrectOrderModal, "CorrectOrderModal");
+export {
+  AddItemModal,
+  CorrectOrderModal
+};
+//# sourceMappingURL=modals.dev.js.map

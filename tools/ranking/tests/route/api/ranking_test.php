@@ -1,0 +1,162 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace mootimetertool_ranking\route\api;
+
+use mod_mootimeter\tests\route_testcase;
+use mootimetertool_ranking\ranking;
+use PHPUnit\Framework\Attributes\CoversClass;
+
+/**
+ * Tests for the REST API of ranking pages.
+ *
+ * @package    mootimetertool_ranking
+ * @copyright  2026, ISB Bayern
+ * @author     Dr. Peter Mayer
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+#[CoversClass(pages::class)]
+#[CoversClass(items::class)]
+#[CoversClass(responses::class)]
+final class ranking_test extends route_testcase {
+    /** @var \stdClass The ranking page. */
+    private \stdClass $page;
+
+    /** @var string Path of the page. */
+    private string $path;
+
+    #[\Override]
+    protected function setUp(): void {
+        parent::setUp();
+        $this->setup_activity();
+        foreach ([pages::class, items::class, responses::class] as $class) {
+            $this->add_class_routes_to_route_loader($class);
+        }
+        $this->page = $this->create_page('ranking', true, 'What matters most?');
+        $this->path = '/pages/' . $this->page->id;
+    }
+
+    /**
+     * Participants suggest statements, the teacher starts the ranking, participants rank.
+     */
+    public function test_two_phases(): void {
+        $this->setUser($this->teacher);
+        $payload = $this->payload($this->api('PATCH', $this->path, ['source' => 'participants', 'itemsPerUser' => 2]));
+        $this->assertSame(['participants', 'collect', 2], [$payload['source'], $payload['phase'], $payload['suggestionsLeft']]);
+
+        $this->setUser($this->student);
+        $created = $this->api('POST', $this->path . '/items', ['text' => 'Climate']);
+        $this->assertSame(201, $created->getStatusCode(), (string) $created->getBody());
+        $this->assertTrue($this->payload($created)['isOwn']);
+        $this->api('POST', $this->path . '/items', ['text' => 'Energy']);
+        $this->assert_problem($this->api('POST', $this->path . '/items', ['text' => 'Water']), 409, 'toomanysuggestions');
+        $payload = $this->payload($this->api('GET', $this->path));
+        $this->assertSame(['Climate', 'Energy'], array_column($payload['items'], 'text'));
+        $this->assertSame(0, $payload['suggestionsLeft']);
+
+        $this->assert_problem($this->api('PATCH', $this->path, ['phase' => 'rank']), 403, 'nopermissions');
+        $this->setUser($this->teacher);
+        $this->assertSame('rank', $this->payload($this->api('PATCH', $this->path, ['phase' => 'rank']))['phase']);
+
+        $this->setUser($this->student);
+        $ids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
+        $this->assert_problem($this->api('DELETE', $this->path . '/items/' . $ids[0]), 409, 'notcollecting');
+        $created = $this->api('POST', $this->path . '/responses', ['itemIds' => array_reverse($ids)]);
+        $this->assertSame(201, $created->getStatusCode(), (string) $created->getBody());
+        $this->assertSame(array_reverse($ids), $this->payload($created)['itemIds']);
+        $this->assert_problem($this->api('POST', $this->path . '/responses', ['itemIds' => [$ids[0]]]), 422, 'incompleteranking');
+    }
+
+    /**
+     * Participants can only delete their own suggestions.
+     */
+    public function test_delete_item(): void {
+        $this->setUser($this->teacher);
+        $this->api('PATCH', $this->path, ['source' => 'participants']);
+        $this->setUser($this->student);
+        $own = $this->payload($this->api('POST', $this->path . '/items', ['text' => 'Mine']));
+        $other = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $this->setUser($other);
+        $this->assert_problem($this->api('DELETE', $this->path . '/items/' . $own['id']), 403, 'nopermissions');
+
+        $this->setUser($this->student);
+        $this->assertSame(204, $this->api('DELETE', $this->path . '/items/' . $own['id'])->getStatusCode());
+        $this->assertSame([], (new ranking())->get_items($this->page));
+    }
+
+    /**
+     * Moderators manage the statements, the results show the correct order to moderators.
+     */
+    public function test_items_and_results(): void {
+        $this->setUser($this->student);
+        $this->assert_problem($this->api('PUT', $this->path . '/items', ['items' => [['text' => 'X']]]), 403, 'nopermissions');
+
+        $this->setUser($this->teacher);
+        $items = ['items' => [['text' => 'First'], ['text' => 'Second']]];
+        $payload = $this->payload($this->api('PUT', $this->path . '/items', $items));
+        $ids = array_column($payload['items'], 'id');
+        $this->payload($this->api('PATCH', $this->path, ['useCorrectOrder' => true]));
+
+        $this->setUser($this->student);
+        $this->api('POST', $this->path . '/responses', ['itemIds' => $ids]);
+        $this->assertFalse($this->payload($this->api('GET', $this->path . '/results'))['available']);
+
+        $this->setUser($this->teacher);
+        $results = $this->payload($this->api('GET', $this->path . '/results'));
+        $this->assertSame(1, $results['fullyCorrect']);
+        $this->assertSame([1, 2], array_column($results['items'], 'correctPosition'));
+        $items = $this->payload($this->api('GET', $this->path . '/responses'))['items'];
+        $this->assertSame(2, $items[0]['correctCount']);
+        $this->assert_problem(
+            $this->api('PUT', $this->path . '/items', ['items' => [['id' => $ids[1], 'text' => 'Second']]]),
+            409,
+            'itemslocked'
+        );
+    }
+
+    /**
+     * Moderators add and correct statements one by one, participants vote for them.
+     */
+    public function test_add_correct_and_vote(): void {
+        $this->setUser($this->teacher);
+        $this->api('PATCH', $this->path, ['method' => 'votes', 'upvotesPerUser' => 1, 'showScores' => true]);
+        $item = $this->api('POST', $this->path . '/items', ['text' => 'Climate']);
+        $this->assertSame(201, $item->getStatusCode(), (string) $item->getBody());
+        $item = $this->payload($item);
+        $this->assertFalse($item['suggested']);
+        $changed = $this->payload($this->api('PATCH', $this->path . '/items/' . $item['id'], ['text' => 'Energy']));
+        $this->assertSame('Energy', $changed['text']);
+
+        $this->setUser($this->student);
+        $this->assert_problem($this->api('PATCH', $this->path . '/items/' . $item['id'], ['text' => 'X']), 403, 'nopermissions');
+        $this->assertSame(204, $this->api('PUT', $this->path . '/items/' . $item['id'] . '/vote', ['value' => 1])->getStatusCode());
+        $payload = $this->payload($this->api('GET', $this->path));
+        $this->assertSame([1, 1, 0], [$payload['items'][0]['myVote'], $payload['items'][0]['score'], $payload['upvotesLeft']]);
+
+        // Moderators vote as well.
+        $this->setUser($this->teacher);
+        $this->assertSame(204, $this->api('PUT', $this->path . '/items/' . $item['id'] . '/vote', ['value' => 1])->getStatusCode());
+        $results = $this->payload($this->api('GET', $this->path . '/results'));
+        $this->assertSame([2, 2, 0], [$results['items'][0]['score'], $results['items'][0]['up'], $results['items'][0]['down']]);
+    }
+
+    /**
+     * All routes declare scopes.
+     */
+    public function test_routes_are_scoped(): void {
+        $this->assert_routes_are_scoped([pages::class, items::class, responses::class]);
+    }
+}
