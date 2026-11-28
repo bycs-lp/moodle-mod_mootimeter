@@ -9,13 +9,11 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  * @author     Dr. Peter Mayer
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-import { useEffect, useRef } from "react";
-import { requireAsync } from "@moodle/lms/core/amd";
+import { useRef } from "react";
+import { useChart } from "@moodle/lms/mod_mootimeter/lib/chart";
 import { Loading } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { componentOf } from "./types";
-const Chart = await requireAsync("core/chartjs");
-Chart.defaults.font.size = 25;
 const getChartConfig = /* @__PURE__ */ __name((results, label) => {
   const config = buildChartConfig(results, label);
   config.options.maintainAspectRatio = false;
@@ -58,7 +56,6 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
   const s = useStrings("mootimetertool_quiz", ["no_answer_due_to_showteacherpermission", "show_results"]);
   const response = useResource(componentOf(page), `/pages/${page.id}/results`, [settingsVersion, answersVersion]);
   const canvas = useRef(null);
-  const chart = useRef(null);
   const label = new DOMParser().parseFromString(page.questionHtml, "text/html").body.textContent ?? "";
   const results = response?.available ? {
     visualization: response.visualization,
@@ -66,34 +63,18 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
     values: response.options.map((option) => option.count),
     colors: response.colors
   } : null;
-  const resultskey = JSON.stringify(results);
-  useEffect(() => {
-    if (!results || !canvas.current) {
-      return;
-    }
-    const config = getChartConfig(results, label);
-    const current = chart.current;
-    if (current && current.canvas === canvas.current && current.config.type === config.type) {
-      current.data = config.data;
-      current.options = config.options;
-      current.update("none");
-      return;
-    }
-    current?.destroy();
-    chart.current = new Chart(canvas.current, config);
-  }, [resultskey, label]);
-  useEffect(() => () => chart.current?.destroy(), []);
+  useChart(canvas, results ? getChartConfig(results, label) : null);
   if (!response) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/results.tsx",
-      lineNumber: 158,
+      lineNumber: 114,
       columnNumber: 16
     }, this);
   }
   if (!results) {
     return /* @__PURE__ */ jsxDEV("div", { className: "mootimeterfullwidth mootimeter-colcontent-preview mootimeter-width-xl mootimeter-vertical-align", children: s.no_answer_due_to_showteacherpermission }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/results.tsx",
-      lineNumber: 163,
+      lineNumber: 119,
       columnNumber: 13
     }, this);
   }
@@ -108,19 +89,19 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
         results.values[index]
       ] }, index, true, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/results.tsx",
-        lineNumber: 175,
+        lineNumber: 131,
         columnNumber: 62
       }, this)) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/results.tsx",
-        lineNumber: 174,
+        lineNumber: 130,
         columnNumber: 21
       }, this) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/results.tsx",
-        lineNumber: 173,
+        lineNumber: 129,
         columnNumber: 17
       }, this) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/results.tsx",
-        lineNumber: 172,
+        lineNumber: 128,
         columnNumber: 13
       }, this)
     },
@@ -128,7 +109,7 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
     false,
     {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/results.tsx",
-      lineNumber: 170,
+      lineNumber: 126,
       columnNumber: 9
     },
     this

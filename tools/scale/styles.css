@@ -1,0 +1,71 @@
+#mootimeter-main-container .mootimetertool-scale {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    width: 100%;
+}
+
+#mootimeter-main-container .mootimetertool-scale-statement {
+    padding: 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    background-color: var(--bs-body-bg);
+}
+
+#mootimeter-main-container .mootimetertool-scale-text {
+    margin-bottom: 0.75rem;
+    font-weight: bold;
+}
+
+#mootimeter-main-container .mootimetertool-scale-slider {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+#mootimeter-main-container .mootimetertool-scale-value {
+    min-width: 2.5rem;
+    font-size: 1.5rem;
+    font-weight: bold;
+    text-align: center;
+}
+
+/* Until the slider is moved the statement is not rated, the preset middle is only a starting point. */
+#mootimeter-main-container .mootimetertool-scale-unrated .form-range {
+    opacity: 0.5;
+}
+
+#mootimeter-main-container .mootimetertool-scale-ticks,
+#mootimeter-main-container .mootimetertool-scale-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-right: 3.5rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
+}
+
+#mootimeter-main-container .mootimetertool-scale-labels > span {
+    flex: 1 1 0;
+    text-align: center;
+}
+
+#mootimeter-main-container .mootimetertool-scale-labels > span:first-child {
+    text-align: start;
+}
+
+#mootimeter-main-container .mootimetertool-scale-labels > span:last-child {
+    text-align: end;
+}
+
+#mootimeter-main-container .mootimetertool-scale-statistics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+
+#mootimeter-main-container .mootimetertool-scale-histogram,
+#mootimeter-main-container .mootimetertool-scale-means {
+    height: 22rem;
+}

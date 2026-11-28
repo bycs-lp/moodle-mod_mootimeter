@@ -7,6 +7,7 @@ Mootimeter currently has the following polling tools:
 * Quiz
 * Poll
 * Wordcloud
+* Scale (rating one or more statements on an integer scale, e.g. Likert)
 * Info page (formatted content between interactive pages, without answers)
 
 Thanks to its submodule structure, Mootimeter can easily be extended with additional polling tools.
@@ -35,6 +36,8 @@ The resources of each component are located below `/api/rest/v2/<component>`:
 * `mootimetertool_quiz` and `mootimetertool_poll`: `/pages/{pageId}`, `/pages/{pageId}/results`,
   `/pages/{pageId}/options[/{optionId}]`, `/pages/{pageId}/responses[/{responseId}]`
 * `mootimetertool_wordcloud`: `/pages/{pageId}`, `/pages/{pageId}/results`, `/pages/{pageId}/answers[/{answerId}]`
+* `mootimetertool_scale`: `/pages/{pageId}`, `/pages/{pageId}/statements`, `/pages/{pageId}/results`,
+  `/pages/{pageId}/responses[/{responseId}]`
 * `mootimetertool_info`: `/pages/{pageId}`; the content is edited with the modal form
   `mootimetertool_info\form\edit_content`
 
@@ -66,8 +69,8 @@ Build them from the Moodle root directory and commit the generated `js/esm/build
 A tool provides its user interface by default exporting React components from the modules
 `content`, `settings`, `results` and `overview` (and optionally a `menu`), see
 `\mod_mootimeter\toolhelper::get_react_components()`. The props of the components are described in
-`js/esm/src/lib/types.ts` (`ToolViewProps`). Shared components, hooks and the bridge to the Moodle
-AMD modules can be imported from `@moodle/lms/mod_mootimeter/lib/...`.
+`js/esm/src/lib/types.ts` (`ToolViewProps`). Shared components, hooks, charts (`lib/chart`) and the bridge
+to the Moodle AMD modules can be imported from `@moodle/lms/mod_mootimeter/lib/...`.
 
 Tools without answers (e.g. the info page) return `false` from `supports_answers()` and an empty
 specifier for `results` and `overview`; the app then hides results, answer overview, submission control,
