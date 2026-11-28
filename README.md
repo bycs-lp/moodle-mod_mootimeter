@@ -7,6 +7,7 @@ Mootimeter currently has the following polling tools:
 * Quiz
 * Poll
 * Wordcloud
+* Q&A wall (participants ask questions and vote for them, moderators answer, pin and hide them)
 * Scale (rating one or more statements on an integer scale, e.g. Likert)
 * Info page (formatted content between interactive pages, without answers)
 
@@ -38,6 +39,8 @@ The resources of each component are located below `/api/rest/v2/<component>`:
 * `mootimetertool_wordcloud`: `/pages/{pageId}`, `/pages/{pageId}/results`, `/pages/{pageId}/answers[/{answerId}]`
 * `mootimetertool_scale`: `/pages/{pageId}`, `/pages/{pageId}/statements`, `/pages/{pageId}/results`,
   `/pages/{pageId}/responses[/{responseId}]`
+* `mootimetertool_qanda`: `/pages/{pageId}`, `/pages/{pageId}/results`, `/pages/{pageId}/questions[/{questionId}]`,
+  `/pages/{pageId}/questions/{questionId}/vote`
 * `mootimetertool_info`: `/pages/{pageId}`; the content is edited with the modal form
   `mootimetertool_info\form\edit_content`
 
