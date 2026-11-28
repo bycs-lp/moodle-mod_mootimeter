@@ -87,6 +87,56 @@ abstract class toolhelper extends helper {
     }
 
     /**
+     * Whether participants answer on pages of the tool.
+     *
+     * Pages of tools without answers, e.g. information slides, have no results, answer overview or submission state and
+     * do not count for the completion. The methods about the answer table are never called for them.
+     *
+     * @return bool
+     */
+    public function supports_answers(): bool {
+        return true;
+    }
+
+    /**
+     * Get the SQL selecting who answered on pages of the tool.
+     *
+     * Tools storing contributions in several tables override this, e.g. to count votes as answers.
+     *
+     * @param int[] $pageids pages of this tool, not empty
+     * @return array SQL returning the columns pageid and userid, possibly with duplicates, and its named parameters
+     */
+    public function get_respondents_sql(array $pageids): array {
+        global $DB;
+
+        [$insql, $params] = $DB->get_in_or_equal($pageids, SQL_PARAMS_NAMED, 'rpage');
+        return ["SELECT pageid, usermodified AS userid FROM {" . $this->get_answer_table() . "} WHERE pageid $insql", $params];
+    }
+
+    /**
+     * Delete answers of a page from the tables of the tool, the caller clears the caches and updates the completion.
+     *
+     * @param \stdClass $page
+     * @param array $conditions additional conditions for the answer table, e.g. usermodified
+     */
+    public function delete_answer_records(\stdClass $page, array $conditions): void {
+        global $DB;
+        $DB->delete_records($this->get_answer_table(), ['pageid' => $page->id] + $conditions);
+    }
+
+    /**
+     * Get the file areas of the tool.
+     *
+     * The files belong to the component mod_mootimeter with the page id as item id. mod_mootimeter serves them to users
+     * who may view the page, deletes them with the page and includes them in backups.
+     *
+     * @return string[] names of the file areas, unique among all tools
+     */
+    public function get_file_areas(): array {
+        return [];
+    }
+
+    /**
      * Get the pages of the tool a user answered.
      *
      * @param int[] $pageids pages of this tool
@@ -96,13 +146,13 @@ abstract class toolhelper extends helper {
     public function get_answered_pageids(array $pageids, int $userid): array {
         global $DB;
 
-        if (!$pageids) {
+        if (!$pageids || !$this->supports_answers()) {
             return [];
         }
-        [$insql, $params] = $DB->get_in_or_equal($pageids, SQL_PARAMS_NAMED);
-        $params['userid'] = $userid;
+        [$sql, $params] = $this->get_respondents_sql($pageids);
+        $params['respondentid'] = $userid;
         return array_map('intval', $DB->get_fieldset_sql(
-            "SELECT DISTINCT pageid FROM {" . $this->get_answer_table() . "} WHERE pageid $insql AND usermodified = :userid",
+            "SELECT DISTINCT r.pageid FROM ($sql) r WHERE r.userid = :respondentid",
             $params
         ));
     }
@@ -212,6 +262,9 @@ abstract class toolhelper extends helper {
      * @param \MoodleQuickForm $mform The mform object to use
      */
     public function reset_course_form_definition(\MoodleQuickForm $mform): void {
+        if (!$this->supports_answers()) {
+            return;
+        }
         $mform->addElement(
             'checkbox',
             'reset_mootimetertool_' . $this->get_toolname() . '_answers',
@@ -226,6 +279,9 @@ abstract class toolhelper extends helper {
      * @return array the array of defaults
      */
     public function reset_course_form_defaults(\stdClass $course): array {
+        if (!$this->supports_answers()) {
+            return [];
+        }
         return ['reset_mootimetertool_' . $this->get_toolname() . '_answers' => 1];
     }
 

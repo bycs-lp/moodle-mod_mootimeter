@@ -21,8 +21,8 @@ use mod_mootimeter\helper;
 /**
  * Progress of a participant in a mootimeter activity, the base of the custom completion rules.
  *
- * Only pages visible to participants count. Anonymous pages do not count as correctly answered, so the completion does
- * not reveal how a participant answered them.
+ * Only pages visible to participants and of tools with answers count. Anonymous pages do not count as correctly
+ * answered, so the completion does not reveal how a participant answered them.
  *
  * @package    mod_mootimeter
  * @copyright  2026 ISB Bayern
@@ -39,7 +39,11 @@ class completion_calculator {
      *               answered, false without visible pages) and correct (number of correctly answered pages)
      */
     public function calculate(int $instanceid, int $userid): array {
-        $pages = (new helper())->get_pages($instanceid, true);
+        // Pages without answers, e.g. information slides, can not be answered and do not count.
+        $pages = array_filter(
+            (new helper())->get_pages($instanceid, true),
+            fn(\stdClass $page): bool => helper::get_toolhelper($page->tool)->supports_answers()
+        );
         $anonymous = helper::get_tool_configs(array_keys($pages), 'anonymousmode');
 
         $bytool = [];

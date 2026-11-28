@@ -71,35 +71,43 @@ export default function ContentMenu(props: ContentMenuProps): React.JSX.Element 
         }
     };
 
+    const answers = page.supportsAnswers;
+
     return (
         <div className="mootimeter-content-menu" id="mootimeter-pagecontentmenu">
             {isModerator && (
                 <>
-                    <IconButton
-                        icon={page.resultsPublished ? 'fa-eye' : 'fa-eye-slash'}
-                        title={page.resultsPublished
-                            ? s.tooltip_content_menu_teacherpermission_disabled
-                            : s.tooltip_content_menu_teacherpermission}
-                        active={page.resultsPublished}
-                        onClick={toggleResultsVisibility}
-                    />
-                    <SubmissionControls page={page} refresh={refresh} />
+                    {answers && (
+                        <IconButton
+                            icon={page.resultsPublished ? 'fa-eye' : 'fa-eye-slash'}
+                            title={page.resultsPublished
+                                ? s.tooltip_content_menu_teacherpermission_disabled
+                                : s.tooltip_content_menu_teacherpermission}
+                            active={page.resultsPublished}
+                            onClick={toggleResultsVisibility}
+                        />
+                    )}
+                    {answers && <SubmissionControls page={page} refresh={refresh} />}
                     <ToolComponent specifier={page.components.menu} {...props} />
-                    <IconButton icon="fa-trash" title={s.tooltip_delete_all_answers} onClick={deleteAllAnswers} />
-                    <IconButton
-                        icon={view === 'overview' ? 'fa-pencil-square-o' : 'fa-table'}
-                        title={view === 'overview' ? s.tooltip_show_question_page : s.show_answer_overview}
-                        onClick={() => onView(view === 'overview' ? 'question' : 'overview')}
-                    />
+                    {answers && <IconButton icon="fa-trash" title={s.tooltip_delete_all_answers} onClick={deleteAllAnswers} />}
+                    {page.components.overview && (
+                        <IconButton
+                            icon={view === 'overview' ? 'fa-pencil-square-o' : 'fa-table'}
+                            title={view === 'overview' ? s.tooltip_show_question_page : s.show_answer_overview}
+                            onClick={() => onView(view === 'overview' ? 'question' : 'overview')}
+                        />
+                    )}
                     <div className="vertical-divider"></div>
                 </>
             )}
-            <IconButton
-                icon={view === 'results' ? 'fa-pencil-square-o' : 'fa-bar-chart'}
-                title={view === 'results' ? s.tooltip_show_question_page : s.tooltip_show_results_page}
-                onClick={() => onView(view === 'results' ? 'question' : 'results')}
-            />
-            {isModerator && (view === 'results' || view === 'overview') && (
+            {page.components.results && (
+                <IconButton
+                    icon={view === 'results' ? 'fa-pencil-square-o' : 'fa-bar-chart'}
+                    title={view === 'results' ? s.tooltip_show_question_page : s.tooltip_show_results_page}
+                    onClick={() => onView(view === 'results' ? 'question' : 'results')}
+                />
+            )}
+            {isModerator && answers && (view === 'results' || view === 'overview') && (
                 <IconButton
                     icon="fa-download"
                     title={s.download_results}

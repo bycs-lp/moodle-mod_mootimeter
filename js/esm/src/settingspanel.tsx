@@ -88,26 +88,27 @@ export default function SettingsPanel(props: SettingsPanelProps): React.JSX.Elem
                 onSave={(question) => save({question})}
             />
 
-            <CheckboxSetting
-                value={page.autoPublishResults}
-                label={s.autopublishresults}
-                onSave={(autoPublishResults) => save({autoPublishResults})}
-            />
-            <CheckboxSetting
-                value={page.participationVisible}
-                label={s.participationvisible}
-                onSave={(participationVisible) => save({participationVisible})}
-            />
-
             <Divider />
 
             <ToolComponent specifier={page.components.settings} {...props} />
             {/* Below the anonymous mode, the last entry of the settings of every tool. */}
-            <NumberSetting
-                value={page.countdownDefaultSeconds}
-                label={s.countdowndefault}
-                onSave={(countdownDefaultSeconds) => save({countdownDefaultSeconds})}
-            />
+            {page.supportsAnswers && <>
+                <NumberSetting
+                    value={page.countdownDefaultSeconds}
+                    label={s.countdowndefault}
+                    onSave={(countdownDefaultSeconds) => save({countdownDefaultSeconds})}
+                />
+                <CheckboxSetting
+                    value={page.autoPublishResults}
+                    label={s.autopublishresults}
+                    onSave={(autoPublishResults) => save({autoPublishResults})}
+                />
+                <CheckboxSetting
+                    value={page.participationVisible}
+                    label={s.participationvisible}
+                    onSave={(participationVisible) => save({participationVisible})}
+                />
+            </>}
         </div>
     );
 }

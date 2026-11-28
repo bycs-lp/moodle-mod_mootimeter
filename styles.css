@@ -518,6 +518,12 @@
 .mootimetercontainer .mootimetercolcontent .mootimeter-content-wrapper {
     display: block;
     width: 100%;
+    /* Tall content starts below the status bar under the content menu. */
+    padding-top: 2.5rem;
+    /* Centred with auto margins: unlike align-items: center, they let tall content grow downwards only, so it does
+       not slide under the status bar. */
+    align-self: flex-start;
+    margin: auto 0;
 }
 
 @media screen and (max-width: 539px) {
@@ -536,6 +542,12 @@
 }
 .mootimetercontainer .mootimetercolcontent .mootimeter-colcontent-preview.mootimeter-width-s {
     max-width: 32.25rem;
+    justify-content: center;
+}
+/* Tools with lists or several controls per entry, e.g. cards with buttons or sliders with labels. */
+.mootimetercontainer .mootimetercolcontent .mootimeter-colcontent-preview.mootimeter-width-m {
+    width: 100%;
+    max-width: 48rem;
     justify-content: center;
 }
 .mootimetercontainer .mootimetercolcontent .mootimeter-colcontent-preview.mootimeter-width-xl {

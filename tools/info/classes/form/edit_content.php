@@ -1,0 +1,117 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace mootimetertool_info\form;
+
+use core\context;
+use core\url;
+use core_form\dynamic_form;
+use mod_mootimeter\exception\not_found_exception;
+use mod_mootimeter\local\access;
+use mootimetertool_info\info;
+
+/**
+ * Modal form editing the content of an info page with the editor of the user, including embedded files.
+ *
+ * @package    mootimetertool_info
+ * @copyright  2026, ISB Bayern
+ * @author     Dr. Peter Mayer
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class edit_content extends dynamic_form {
+    /** @var access|null Access to the page, validated once per request. */
+    private ?access $access = null;
+
+    /**
+     * Get the validated access of a moderator to the info page given by the parameter pageid.
+     *
+     * @return access
+     * @throws not_found_exception if the page does not exist
+     */
+    protected function get_access(): access {
+        if ($this->access === null) {
+            $pageid = $this->optional_param('pageid', 0, PARAM_INT);
+            $page = (new info())->get_page($pageid) ?? throw new not_found_exception('pagenotfound', 'mod_mootimeter', $pageid);
+            $this->access = access::for_tool_page($page, 'info')->require_moderator();
+        }
+        return $this->access;
+    }
+
+    #[\Override]
+    protected function get_context_for_dynamic_submission(): context {
+        return $this->get_access()->context;
+    }
+
+    #[\Override]
+    protected function check_access_for_dynamic_submission(): void {
+        $this->get_access();
+    }
+
+    #[\Override]
+    public function set_data_for_dynamic_submission(): void {
+        $access = $this->get_access();
+        $data = file_prepare_standard_editor(
+            (new info())->get_content($access->get_page()),
+            'content',
+            info::get_editor_options($access->context),
+            $access->context,
+            'mod_mootimeter',
+            info::FILEAREA,
+            $access->get_page()->id
+        );
+        $this->set_data($data);
+    }
+
+    #[\Override]
+    public function process_dynamic_submission(): array {
+        $access = $this->get_access();
+        $page = $access->get_page();
+        $data = file_postupdate_standard_editor(
+            $this->get_data(),
+            'content',
+            info::get_editor_options($access->context),
+            $access->context,
+            'mod_mootimeter',
+            info::FILEAREA,
+            $page->id
+        );
+        (new info())->save_content($page, $data->content, (int) $data->contentformat);
+        return ['pageId' => (int) $page->id];
+    }
+
+    #[\Override]
+    protected function get_page_url_for_dynamic_submission(): url {
+        $access = $this->get_access();
+        return new url('/mod/mootimeter/view.php', ['id' => $access->cm->id, 'pageid' => $access->get_page()->id]);
+    }
+
+    #[\Override]
+    protected function definition(): void {
+        $mform = $this->_form;
+
+        $mform->addElement('hidden', 'pageid');
+        $mform->setType('pageid', PARAM_INT);
+
+        $mform->addElement(
+            'editor',
+            'content_editor',
+            get_string('content', 'mootimetertool_info'),
+            null,
+            info::get_editor_options($this->get_access()->context)
+        );
+        $mform->setType('content_editor', PARAM_RAW);
+    }
+}

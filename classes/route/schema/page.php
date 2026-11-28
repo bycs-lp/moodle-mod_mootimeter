@@ -44,6 +44,10 @@ class page extends schema_object implements referenced_object {
             'resultsPublished' => new field(param::BOOL, 'Whether participants may see the results.'),
             'canViewResults' => new field(param::BOOL, 'Whether the current user may see the results.'),
             'anonymousMode' => new field(param::BOOL, 'Whether the answers are anonymous. Can not change once answers exist.'),
+            'supportsAnswers' => new field(
+                param::BOOL,
+                'Whether participants answer on the page. Otherwise it has no results, answer overview and submission state.'
+            ),
             'hasAnswers' => new field(param::BOOL, 'Whether answers exist.'),
             'submissionOpen' => new field(param::BOOL, 'Whether participants can submit and change answers.'),
             'closesAt' => new field(param::RAW, 'End of the running countdown, null without countdown.', format: 'date-time'),

@@ -96,11 +96,14 @@ class recalculate_completion extends adhoc_task {
             $bytool[$tool][] = (int) $pageid;
         }
         foreach ($bytool as $tool => $pageids) {
-            $table = \mod_mootimeter\helper::get_toolhelper($tool)->get_answer_table();
-            [$insql, $params] = $DB->get_in_or_equal($pageids, SQL_PARAMS_NAMED);
-            $rs = $DB->get_recordset_sql("SELECT DISTINCT usermodified FROM {" . $table . "} WHERE pageid $insql", $params);
+            $toolhelper = \mod_mootimeter\helper::get_toolhelper($tool);
+            if (!$toolhelper->supports_answers()) {
+                continue;
+            }
+            [$sql, $params] = $toolhelper->get_respondents_sql($pageids);
+            $rs = $DB->get_recordset_sql("SELECT DISTINCT r.userid FROM ($sql) r", $params);
             foreach ($rs as $record) {
-                $userids[] = (int) $record->usermodified;
+                $userids[] = (int) $record->userid;
             }
             $rs->close();
         }

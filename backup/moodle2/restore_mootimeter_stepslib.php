@@ -113,5 +113,10 @@ class restore_mootimeter_activity_structure_step extends restore_activity_struct
     protected function after_execute() {
         // Add mootimeter related files, no need to match by itemname (just internally handled context).
         $this->add_related_files('mod_mootimeter', 'intro', null);
+        foreach (\mod_mootimeter\helper::get_installed_tools() as $tool) {
+            foreach (\mod_mootimeter\helper::get_toolhelper($tool)->get_file_areas() as $filearea) {
+                $this->add_related_files('mod_mootimeter', $filearea, 'mootimeter_page_id');
+            }
+        }
     }
 }

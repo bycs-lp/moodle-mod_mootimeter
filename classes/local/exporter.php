@@ -100,6 +100,7 @@ class exporter {
             'resultsPublished' => !empty(helper::get_tool_config($page, 'showonteacherpermission')),
             'canViewResults' => $helper->can_view_results($page, $access->ismoderator),
             'anonymousMode' => !empty(helper::get_tool_config($page, 'anonymousmode')),
+            'supportsAnswers' => $toolhelper->supports_answers(),
             'hasAnswers' => $helper->has_answers($page),
             'submissionOpen' => $helper->is_submission_open($page),
             'closesAt' => ($end = $helper->get_countdown_end($page)) ? api_util::format_datetime($end) : null,

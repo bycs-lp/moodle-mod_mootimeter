@@ -39,9 +39,10 @@ function ContentMenu(props) {
       remove("mod_mootimeter", `/pages/${page.id}/answers`).then(refresh).catch(displayError);
     }
   }, "deleteAllAnswers");
+  const answers = page.supportsAnswers;
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-content-menu", id: "mootimeter-pagecontentmenu", children: [
     isModerator && /* @__PURE__ */ jsxDEV(Fragment, { children: [
-      /* @__PURE__ */ jsxDEV(
+      answers && /* @__PURE__ */ jsxDEV(
         IconButton,
         {
           icon: page.resultsPublished ? "fa-eye" : "fa-eye-slash",
@@ -53,27 +54,27 @@ function ContentMenu(props) {
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-          lineNumber: 78,
-          columnNumber: 21
+          lineNumber: 81,
+          columnNumber: 25
         },
         this
       ),
-      /* @__PURE__ */ jsxDEV(SubmissionControls, { page, refresh }, void 0, false, {
+      answers && /* @__PURE__ */ jsxDEV(SubmissionControls, { page, refresh }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-        lineNumber: 86,
-        columnNumber: 21
+        lineNumber: 90,
+        columnNumber: 33
       }, this),
       /* @__PURE__ */ jsxDEV(ToolComponent, { specifier: page.components.menu, ...props }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-        lineNumber: 87,
+        lineNumber: 91,
         columnNumber: 21
       }, this),
-      /* @__PURE__ */ jsxDEV(IconButton, { icon: "fa-trash", title: s.tooltip_delete_all_answers, onClick: deleteAllAnswers }, void 0, false, {
+      answers && /* @__PURE__ */ jsxDEV(IconButton, { icon: "fa-trash", title: s.tooltip_delete_all_answers, onClick: deleteAllAnswers }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-        lineNumber: 88,
-        columnNumber: 21
+        lineNumber: 92,
+        columnNumber: 33
       }, this),
-      /* @__PURE__ */ jsxDEV(
+      page.components.overview && /* @__PURE__ */ jsxDEV(
         IconButton,
         {
           icon: view === "overview" ? "fa-pencil-square-o" : "fa-table",
@@ -84,22 +85,22 @@ function ContentMenu(props) {
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-          lineNumber: 89,
-          columnNumber: 21
+          lineNumber: 94,
+          columnNumber: 25
         },
         this
       ),
       /* @__PURE__ */ jsxDEV("div", { className: "vertical-divider" }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-        lineNumber: 94,
+        lineNumber: 100,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-      lineNumber: 77,
+      lineNumber: 79,
       columnNumber: 17
     }, this),
-    /* @__PURE__ */ jsxDEV(
+    page.components.results && /* @__PURE__ */ jsxDEV(
       IconButton,
       {
         icon: view === "results" ? "fa-pencil-square-o" : "fa-bar-chart",
@@ -110,12 +111,12 @@ function ContentMenu(props) {
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-        lineNumber: 97,
-        columnNumber: 13
+        lineNumber: 104,
+        columnNumber: 17
       },
       this
     ),
-    isModerator && (view === "results" || view === "overview") && /* @__PURE__ */ jsxDEV(
+    isModerator && answers && (view === "results" || view === "overview") && /* @__PURE__ */ jsxDEV(
       IconButton,
       {
         icon: "fa-download",
@@ -126,7 +127,7 @@ function ContentMenu(props) {
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-        lineNumber: 103,
+        lineNumber: 111,
         columnNumber: 17
       },
       this
@@ -143,14 +144,14 @@ function ContentMenu(props) {
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-        lineNumber: 109,
+        lineNumber: 117,
         columnNumber: 13
       },
       this
     )
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/contentmenu.tsx",
-    lineNumber: 75,
+    lineNumber: 77,
     columnNumber: 9
   }, this);
 }

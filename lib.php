@@ -120,7 +120,13 @@ function mootimeter_delete_instance($id) {
  * @return string[].
  */
 function mootimeter_get_file_areas($course, $cm, $context) {
-    return [];
+    $areas = [];
+    foreach (\mod_mootimeter\helper::get_installed_tools() as $tool) {
+        foreach (\mod_mootimeter\helper::get_toolhelper($tool)->get_file_areas() as $filearea) {
+            $areas[$filearea] = get_string('pluginname', 'mootimetertool_' . $tool);
+        }
+    }
+    return $areas;
 }
 
 /**
@@ -164,7 +170,27 @@ function mootimeter_pluginfile($course, $cm, $context, $filearea, $args, $forced
     }
 
     require_login($course, true, $cm);
-    send_file_not_found();
+
+    // The file areas belong to the tools, the item id is the page.
+    $page = (new \mod_mootimeter\helper())->get_page((int) array_shift($args));
+    if (!$page || (int) $page->instance !== (int) $cm->instance) {
+        send_file_not_found();
+    }
+    if (!in_array($filearea, \mod_mootimeter\helper::get_toolhelper($page->tool)->get_file_areas(), true)) {
+        send_file_not_found();
+    }
+    if (!has_capability('mod/mootimeter:moderator', $context) && (int) $page->visible !== \mod_mootimeter\helper::PAGE_VISIBLE) {
+        send_file_not_found();
+    }
+    require_capability('mod/mootimeter:view', $context);
+
+    $filename = array_pop($args);
+    $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
+    $file = get_file_storage()->get_file($context->id, 'mod_mootimeter', $filearea, $page->id, $filepath, $filename);
+    if (!$file || $file->is_directory()) {
+        send_file_not_found();
+    }
+    send_stored_file($file, null, 0, $forcedownload, $options);
 }
 
 /**

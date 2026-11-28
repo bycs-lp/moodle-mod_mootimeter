@@ -7,6 +7,7 @@ Mootimeter currently has the following polling tools:
 * Quiz
 * Poll
 * Wordcloud
+* Info page (formatted content between interactive pages, without answers)
 
 Thanks to its submodule structure, Mootimeter can easily be extended with additional polling tools.
 An extensive API is available for the creation of further polling tools.
@@ -34,6 +35,8 @@ The resources of each component are located below `/api/rest/v2/<component>`:
 * `mootimetertool_quiz` and `mootimetertool_poll`: `/pages/{pageId}`, `/pages/{pageId}/results`,
   `/pages/{pageId}/options[/{optionId}]`, `/pages/{pageId}/responses[/{responseId}]`
 * `mootimetertool_wordcloud`: `/pages/{pageId}`, `/pages/{pageId}/results`, `/pages/{pageId}/answers[/{answerId}]`
+* `mootimetertool_info`: `/pages/{pageId}`; the content is edited with the modal form
+  `mootimetertool_info\form\edit_content`
 
 Requests authenticated by the session cookie have to send the session key in the header
 `X-Moodle-Sesskey` for changes. Collections support the query parameters `page`, `pagesize` and `sort`.
@@ -65,6 +68,13 @@ A tool provides its user interface by default exporting React components from th
 `\mod_mootimeter\toolhelper::get_react_components()`. The props of the components are described in
 `js/esm/src/lib/types.ts` (`ToolViewProps`). Shared components, hooks and the bridge to the Moodle
 AMD modules can be imported from `@moodle/lms/mod_mootimeter/lib/...`.
+
+Tools without answers (e.g. the info page) return `false` from `supports_answers()` and an empty
+specifier for `results` and `overview`; the app then hides results, answer overview, submission control,
+countdown and participation counter, and the pages do not count for the completion. Tools storing
+contributions in several tables override `get_respondents_sql()` and `delete_answer_records()`. Files
+of tools belong to `mod_mootimeter` with the page id as item id; a tool declares its file areas in
+`get_file_areas()`, mod_mootimeter serves, deletes and backs them up.
 
 The styles in `styles.css` only use the design tokens (`--mds-*`) and Bootstrap custom properties, so that
 they work in the light and the dark colour mode.

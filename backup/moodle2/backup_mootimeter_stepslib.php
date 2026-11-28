@@ -61,6 +61,11 @@ class backup_mootimeter_activity_structure_step extends backup_activity_structur
         $toolsetting->set_source_table('mootimeter_tool_settings', ['pageid' => backup::VAR_PARENTID]);
 
         $this->add_subplugin_structure('mootimetertool', $page, true);
+        foreach (\mod_mootimeter\helper::get_installed_tools() as $tool) {
+            foreach (\mod_mootimeter\helper::get_toolhelper($tool)->get_file_areas() as $filearea) {
+                $page->annotate_files('mod_mootimeter', $filearea, 'id');
+            }
+        }
 
         return $this->prepare_activity_structure($mootimeter);
     }

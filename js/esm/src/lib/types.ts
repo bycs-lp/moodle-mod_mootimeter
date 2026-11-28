@@ -93,6 +93,8 @@ export type PageInfo = {
     resultsPublished: boolean;
     canViewResults: boolean;
     anonymousMode: boolean;
+    // Without answers, e.g. on information slides, there are no results, answer overview and submission state.
+    supportsAnswers: boolean;
     hasAnswers: boolean;
     submissionOpen: boolean;
     closesAt: string | null;

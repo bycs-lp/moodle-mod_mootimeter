@@ -67,12 +67,20 @@ async function notifyFilterContentUpdated(node) {
   }
 }
 __name(notifyFilterContentUpdated, "notifyFilterContentUpdated");
+async function showModalForm(formClass, args, title, onSubmitted, returnFocus = null) {
+  const ModalForm = await requireAsync("core_form/modalform");
+  const form = new ModalForm({ formClass, args, modalConfig: { title }, returnFocus });
+  form.addEventListener(form.events.FORM_SUBMITTED, (e) => onSubmitted(e.detail));
+  await form.show();
+}
+__name(showModalForm, "showModalForm");
 export {
   addToast,
   confirmDelete,
   displayError,
   enableEditMode,
   formatUserDates,
-  notifyFilterContentUpdated
+  notifyFilterContentUpdated,
+  showModalForm
 };
 //# sourceMappingURL=moodle.dev.js.map

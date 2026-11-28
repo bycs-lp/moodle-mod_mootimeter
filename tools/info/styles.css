@@ -1,0 +1,13 @@
+#mootimeter-main-container .mootimetertool-info {
+    text-align: start;
+}
+
+#mootimeter-main-container .mootimetertool-info-content img,
+#mootimeter-main-container .mootimetertool-info-content video {
+    max-width: 100%;
+    height: auto;
+}
+
+#mootimeter-main-container.fullscreen .mootimetertool-info-content {
+    font-size: 1.5rem;
+}

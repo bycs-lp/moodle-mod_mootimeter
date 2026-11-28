@@ -229,11 +229,20 @@ class helper {
     public function delete_page(\stdClass $page): void {
         global $DB;
 
+        $toolhelper = self::get_toolhelper($page->tool);
         $transaction = $DB->start_delegated_transaction();
-        self::get_toolhelper($page->tool)->delete_page_tool($page);
+        $toolhelper->delete_page_tool($page);
         $DB->delete_records('mootimeter_tool_settings', ['pageid' => $page->id]);
         $DB->delete_records('mootimeter_pages', ['id' => $page->id]);
         $transaction->allow_commit();
+
+        if ($fileareas = $toolhelper->get_file_areas()) {
+            $contextid = \core\context\module::instance(self::get_cm_by_page($page)->id)->id;
+            $fs = get_file_storage();
+            foreach ($fileareas as $filearea) {
+                $fs->delete_area_files($contextid, 'mod_mootimeter', $filearea, $page->id);
+            }
+        }
 
         $this->clear_caches($page->id);
         $this->notify_data_changed((int) $page->instance, self::CHANGE_PAGELIST);
@@ -317,7 +326,8 @@ class helper {
      * @return bool
      */
     public function has_answers(\stdClass $page): bool {
-        return !empty($this->get_answers(self::get_toolhelper($page->tool)->get_answer_table(), $page->id));
+        $toolhelper = self::get_toolhelper($page->tool);
+        return $toolhelper->supports_answers() && !empty($this->get_answers($toolhelper->get_answer_table(), $page->id));
     }
 
     /**
@@ -377,9 +387,11 @@ class helper {
      * @param array $conditions additional conditions for the answer table
      */
     public function delete_answers(\stdClass $page, array $conditions): void {
-        global $DB;
-
-        $DB->delete_records(self::get_toolhelper($page->tool)->get_answer_table(), ['pageid' => $page->id] + $conditions);
+        $toolhelper = self::get_toolhelper($page->tool);
+        if (!$toolhelper->supports_answers()) {
+            return;
+        }
+        $toolhelper->delete_answer_records($page, $conditions);
         $this->clear_caches($page->id);
         $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
         if (isset($conditions['usermodified'])) {
@@ -674,11 +686,12 @@ class helper {
         $cachekey = 'users_' . $page->id;
         $userids = $cache->get($cachekey);
         if ($userids === false) {
-            $table = self::get_toolhelper($page->tool)->get_answer_table();
-            $userids = array_map('intval', $DB->get_fieldset_sql(
-                "SELECT DISTINCT usermodified FROM {" . $table . "} WHERE pageid = :pageid",
-                ['pageid' => $page->id]
-            ));
+            $userids = [];
+            $toolhelper = self::get_toolhelper($page->tool);
+            if ($toolhelper->supports_answers()) {
+                [$sql, $params] = $toolhelper->get_respondents_sql([(int) $page->id]);
+                $userids = array_map('intval', $DB->get_fieldset_sql("SELECT DISTINCT r.userid FROM ($sql) r", $params));
+            }
             $cache->set($cachekey, $userids);
         }
         return $userids;

@@ -1,6 +1,6 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
-import { jsxDEV } from "react/jsx-dev-runtime";
+import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
 /**
  * Settings column of a page, shown to moderators in editing mode.
  *
@@ -93,64 +93,70 @@ function SettingsPanel(props) {
       },
       this
     ),
-    /* @__PURE__ */ jsxDEV(
-      CheckboxSetting,
-      {
-        value: page.autoPublishResults,
-        label: s.autopublishresults,
-        onSave: (autoPublishResults) => save({ autoPublishResults })
-      },
-      void 0,
-      false,
-      {
-        fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-        lineNumber: 91,
-        columnNumber: 13
-      },
-      this
-    ),
-    /* @__PURE__ */ jsxDEV(
-      CheckboxSetting,
-      {
-        value: page.participationVisible,
-        label: s.participationvisible,
-        onSave: (participationVisible) => save({ participationVisible })
-      },
-      void 0,
-      false,
-      {
-        fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-        lineNumber: 96,
-        columnNumber: 13
-      },
-      this
-    ),
     /* @__PURE__ */ jsxDEV(Divider, {}, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-      lineNumber: 102,
+      lineNumber: 91,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(ToolComponent, { specifier: page.components.settings, ...props }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-      lineNumber: 104,
+      lineNumber: 93,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV(
-      NumberSetting,
-      {
-        value: page.countdownDefaultSeconds,
-        label: s.countdowndefault,
-        onSave: (countdownDefaultSeconds) => save({ countdownDefaultSeconds })
-      },
-      void 0,
-      false,
-      {
-        fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-        lineNumber: 106,
-        columnNumber: 13
-      },
-      this
-    )
+    page.supportsAnswers && /* @__PURE__ */ jsxDEV(Fragment, { children: [
+      /* @__PURE__ */ jsxDEV(
+        NumberSetting,
+        {
+          value: page.countdownDefaultSeconds,
+          label: s.countdowndefault,
+          onSave: (countdownDefaultSeconds) => save({ countdownDefaultSeconds })
+        },
+        void 0,
+        false,
+        {
+          fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
+          lineNumber: 96,
+          columnNumber: 17
+        },
+        this
+      ),
+      /* @__PURE__ */ jsxDEV(
+        CheckboxSetting,
+        {
+          value: page.autoPublishResults,
+          label: s.autopublishresults,
+          onSave: (autoPublishResults) => save({ autoPublishResults })
+        },
+        void 0,
+        false,
+        {
+          fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
+          lineNumber: 101,
+          columnNumber: 17
+        },
+        this
+      ),
+      /* @__PURE__ */ jsxDEV(
+        CheckboxSetting,
+        {
+          value: page.participationVisible,
+          label: s.participationvisible,
+          onSave: (participationVisible) => save({ participationVisible })
+        },
+        void 0,
+        false,
+        {
+          fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
+          lineNumber: 106,
+          columnNumber: 17
+        },
+        this
+      )
+    ] }, void 0, true, {
+      fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
+      lineNumber: 95,
+      columnNumber: 38
+    }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
     lineNumber: 71,

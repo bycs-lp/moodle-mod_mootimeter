@@ -43,6 +43,19 @@ type AjaxModule = {
     call: (requests: {methodname: string; args: Record<string, unknown>}[]) => Promise<unknown>[];
 };
 
+type ModalFormInstance = {
+    events: {FORM_SUBMITTED: string};
+    addEventListener: (event: string, listener: (e: CustomEvent) => void) => void;
+    show: () => Promise<void>;
+};
+
+type ModalFormModule = new (config: {
+    formClass: string;
+    args: Record<string, unknown>;
+    modalConfig: {title: string};
+    returnFocus?: HTMLElement | null;
+}) => ModalFormInstance;
+
 type UserDateModule = {
     get: (requests: {timestamp: number; format: string}[]) => Promise<string[]>;
 };
@@ -136,4 +149,26 @@ export async function notifyFilterContentUpdated(node: HTMLElement | null): Prom
         const FilterEvents = await requireAsync<FilterEventsModule>('core_filters/events');
         FilterEvents.notifyFilterContentUpdated([node]);
     }
+}
+
+/**
+ * Show a Moodle form (core_form\dynamic_form) in a modal, e.g. for fields that need the editor of the user.
+ *
+ * @param formClass PHP class of the dynamic form
+ * @param args parameters of the form
+ * @param title title of the modal
+ * @param onSubmitted called with the result of process_dynamic_submission() after the form has been saved
+ * @param returnFocus element focused after the modal is closed
+ */
+export async function showModalForm(
+    formClass: string,
+    args: Record<string, unknown>,
+    title: string,
+    onSubmitted: (result: unknown) => void,
+    returnFocus: HTMLElement | null = null,
+): Promise<void> {
+    const ModalForm = await requireAsync<ModalFormModule>('core_form/modalform');
+    const form = new ModalForm({formClass, args, modalConfig: {title}, returnFocus});
+    form.addEventListener(form.events.FORM_SUBMITTED, (e) => onSubmitted(e.detail));
+    await form.show();
 }

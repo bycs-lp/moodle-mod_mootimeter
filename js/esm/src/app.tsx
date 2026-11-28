@@ -258,11 +258,12 @@ function Content({pages, tools, pageId, view, isModerator, locked, toolprops, on
     if (!toolprops) {
         return <Loading />;
     }
-    let specifier = toolprops.page.components.content;
-    if (view === 'results') {
-        specifier = toolprops.page.components.results;
-    } else if (view === 'overview' && isModerator) {
-        specifier = toolprops.page.components.overview;
+    const {components} = toolprops.page;
+    let specifier = components.content;
+    if (view === 'results' && components.results) {
+        specifier = components.results;
+    } else if (view === 'overview' && isModerator && components.overview) {
+        specifier = components.overview;
     }
     return <ToolComponent key={`${specifier}-${pageId}`} specifier={specifier} {...toolprops} />;
 }
@@ -465,7 +466,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             onView={setView}
                             onFullscreen={setFullscreen}
                         />
-                        <StatusBar
+                        {toolprops.page.supportsAnswers && <StatusBar
                             page={toolprops.page}
                             isModerator={isModerator}
                             serverOffset={serverOffset}
@@ -475,7 +476,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             allowAllGroups={props.allowAllGroups}
                             onGroup={setGroupId}
                             onExpired={refresh}
-                        />
+                        />}
                     </>)}
                     <div className="mootimeter-content-wrapper" id="mootimeter-pagecontent">
                         <Content
