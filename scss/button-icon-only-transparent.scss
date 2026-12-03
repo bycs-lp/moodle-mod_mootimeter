@@ -19,7 +19,8 @@
   color: $white-standard;
 }
 
-.dark {
+.dark,
+[data-bs-theme="dark"] {
   .mootimeter-btn-icon-only-transparent {
     color: $grey-500;
   }

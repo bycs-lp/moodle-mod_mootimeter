@@ -122,7 +122,8 @@ $feedback-success-100: #d9f6e0;
     will-change: filter;
     transition: filter 0.2s ease;
     &:hover {
-      filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--color-font, #000) 50%, transparent));
+      // --color-font is only defined by theme_mebis on Moodle 5.2 (incl. dark mode) and has to win over --bs-body-color there.
+      filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--color-font, var(--bs-body-color, #000)) 50%, transparent));
     }
   }
 }
