@@ -289,7 +289,7 @@ function mootimeter_reset_userdata(stdClass $data): array {
         }
         $classname = '\mootimetertool_' . $tool . '\\' . $tool;
         $toolhelper = new $classname();
-        // If we get to this point, no exception has occured, so we are pretty confident that everyting went well.
+        // If we get to this point, no exception has occurred, so we are pretty confident that everyting went well.
         $status = array_merge($status, $toolhelper->reset_userdata($data));
     }
     return $status;
