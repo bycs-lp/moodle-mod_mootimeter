@@ -33,7 +33,6 @@ $string['answertoolong'] = 'An answer can have at most {$a} characters.';
 $string['csv_term'] = 'Term';
 $string['duplicateanswer'] = 'Duplicate answers are not allowed';
 $string['emptyanswer'] = 'Empty answers are not allowed';
-$string['heading_answer'] = 'Answers';
 $string['no_answer'] = 'There are no answers yet.';
 $string['no_answer_due_to_showteacherpermission'] = 'The teacher must first allow the answers to be displayed.';
 $string['pluginname'] = 'Wordcloud';

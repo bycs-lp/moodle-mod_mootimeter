@@ -179,6 +179,34 @@ final class pages_test extends route_testcase {
     }
 
     /**
+     * A change based on an outdated version of the page is rejected instead of overwriting another change.
+     */
+    public function test_update_page_if_match(): void {
+        $clock = $this->mock_clock_with_frozen(1000);
+        $page = $this->create_page('wordcloud', true, 'Question');
+
+        $this->setUser($this->teacher);
+        $etag = $this->api('GET', '/pages/' . $page->id)->getHeaderLine('ETag');
+        $this->assertNotEmpty($etag);
+
+        // Another moderator changes the page meanwhile.
+        $clock->bump();
+        $changed = $this->api('PATCH', '/pages/' . $page->id, ['question' => 'Other change']);
+        $this->assertNotSame($etag, $changed->getHeaderLine('ETag'));
+
+        $this->assert_problem(
+            $this->api('PATCH', '/pages/' . $page->id, ['question' => 'Mine'], true, ['If-Match' => $etag]),
+            412,
+            'pagechanged'
+        );
+        $this->assertSame('Other change', helper::get_tool_config($page, 'question'));
+
+        $etag = $changed->getHeaderLine('ETag');
+        $this->assert_valid_response($this->api('PATCH', '/pages/' . $page->id, ['question' => 'Mine'], true, ['If-Match' => $etag]));
+        $this->assertSame('Mine', helper::get_tool_config($page, 'question'));
+    }
+
+    /**
      * Moderators open and close the submission and control the countdown.
      */
     public function test_update_page_submission(): void {

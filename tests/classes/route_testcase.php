@@ -84,16 +84,23 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
      * @param string $path path below the API group, including the component
      * @param array|null $body JSON body
      * @param bool $sesskey whether the session key header is sent
+     * @param array $headers additional headers
      * @return ResponseInterface
      */
-    protected function api(string $method, string $path, ?array $body = null, bool $sesskey = true): ResponseInterface {
+    protected function api(
+        string $method,
+        string $path,
+        ?array $body = null,
+        bool $sesskey = true,
+        array $headers = [],
+    ): ResponseInterface {
         global $PAGE;
 
         // Every HTTP request starts with a fresh page. Otherwise, e.g. the welcome message sent on enrolment has already
         // set up the theme and require_login() fails to set the course.
         $PAGE = new \moodle_page();
 
-        $headers = ['HTTP_ACCEPT' => 'application/json'];
+        $headers['HTTP_ACCEPT'] = 'application/json';
         if ($sesskey) {
             $headers[header_sesskey::NAME] = sesskey();
         }

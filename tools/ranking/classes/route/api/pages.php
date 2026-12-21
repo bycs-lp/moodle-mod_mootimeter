@@ -80,7 +80,7 @@ class pages {
         return new payload_response(
             payload: (new ranking())->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -97,7 +97,10 @@ class pages {
         title: 'Change the settings of a page',
         description: 'Only the given settings are changed. The method, the source and the phase can not be changed once '
             . 'rankings exist.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -124,6 +127,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -140,6 +144,7 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $ranking = new ranking();
 
         $ranking->update_settings($mootimeterpage, api_util::get_body($request));
@@ -147,7 +152,7 @@ class pages {
         return new payload_response(
             payload: $ranking->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -166,7 +171,10 @@ class pages {
         description: 'Statements with an id are kept and changed, the others are created, statements missing in the list '
             . 'are deleted. With the correct order, the order of the list is the solution. Once rankings exist, only the '
             . 'texts can be changed.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -184,6 +192,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -201,6 +210,7 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $ranking = new ranking();
 
         $ranking->replace_items($mootimeterpage, (array) (api_util::get_body($request)['items'] ?? []));
@@ -208,7 +218,7 @@ class pages {
         return new payload_response(
             payload: $ranking->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 

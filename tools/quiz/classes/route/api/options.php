@@ -119,7 +119,10 @@ class options {
         method: ['POST'],
         title: 'Add an answer option',
         description: 'Every request adds a new option at the end of the list.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -135,6 +138,7 @@ class options {
                 content: [new json_media_type(schema: new \mootimetertool_quiz\route\schema\option())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
         ],
@@ -150,6 +154,7 @@ class options {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $body = api_util::get_body($request);
 
         $option = static::get_tool()->create_option(
@@ -181,7 +186,10 @@ class options {
         description: 'Items with an id keep and change the existing option, items without an id add an option. Options '
             . 'that are not listed are deleted together with the answers selecting them. At most '
             . quiz::MAX_IMPORT_OPTIONS . ' options can be added at once.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -197,6 +205,7 @@ class options {
         responses: [
             new \core\router\response\empty_response(),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\validation_response(),
@@ -213,6 +222,7 @@ class options {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
 
         static::get_tool()->replace_options($mootimeterpage, api_util::get_body($request)['items'] ?? []);
 
@@ -268,7 +278,10 @@ class options {
         method: ['PATCH'],
         title: 'Change an answer option',
         pathtypes: [new path_parameter(name: 'optionId', type: param::INT, description: 'Id of the answer option.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -281,6 +294,7 @@ class options {
         responses: [
             new response(statuscode: 200, content: [new json_media_type(schema: new \mootimetertool_quiz\route\schema\option())]),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
         ],
@@ -296,6 +310,7 @@ class options {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $tool = static::get_tool();
         $body = api_util::get_body($request);
 
@@ -327,10 +342,14 @@ class options {
         title: 'Delete an answer option',
         description: 'The answers selecting the option are deleted too.',
         pathtypes: [new path_parameter(name: 'optionId', type: param::INT, description: 'Id of the answer option.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         responses: [
             new \core\router\response\empty_response(),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
         ],
@@ -346,6 +365,7 @@ class options {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $tool = static::get_tool();
 
         $tool->delete_option($mootimeterpage, $tool->get_option($mootimeterpage, (int) $request->getAttribute('optionId')));

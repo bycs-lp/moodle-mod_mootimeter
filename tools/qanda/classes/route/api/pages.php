@@ -76,7 +76,7 @@ class pages {
         return new payload_response(
             payload: (new qanda())->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -92,7 +92,10 @@ class pages {
         method: ['PATCH'],
         title: 'Change the settings of a page',
         description: 'Only the given settings are changed, values out of range are limited.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -111,6 +114,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_qanda\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
         ],
@@ -126,6 +130,7 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'qanda')->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $qanda = new qanda();
 
         $qanda->update_settings($mootimeterpage, api_util::get_body($request));
@@ -133,7 +138,7 @@ class pages {
         return new payload_response(
             payload: $qanda->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 

@@ -104,6 +104,7 @@ $string['nocountdown'] = 'No countdown is running.';
 $string['notification_success_store_answer'] = 'Answer stored successfully';
 $string['page_hidden'] = 'Page {$a} is now hidden from participants.';
 $string['page_shown'] = 'Page {$a} is now visible to participants.';
+$string['pagechanged'] = 'Somebody else changed this page meanwhile. The page has been reloaded, please check your change and save it again.';
 $string['pagedeleted'] = 'This page has been deleted.';
 $string['pagelocked'] = 'This page has been locked.';
 $string['pagenotfound'] = 'The page {$a} does not exist.';

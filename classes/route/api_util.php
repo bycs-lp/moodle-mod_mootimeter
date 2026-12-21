@@ -21,6 +21,9 @@ use core\router\schema\response\payload_response;
 use core\router\scope\scopeset;
 use core\router\util;
 use mod_mootimeter\exception\forbidden_exception;
+use mod_mootimeter\exception\precondition_failed_exception;
+use mod_mootimeter\helper;
+use mod_mootimeter\route\parameters\header_if_match;
 use mod_mootimeter\route\parameters\header_sesskey;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -55,6 +58,42 @@ final class api_util {
         if (!util::confirm_sesskey($request, $request->getHeaderLine(header_sesskey::NAME))) {
             throw new forbidden_exception('invalidsesskey', 'error');
         }
+    }
+
+    /**
+     * Get the entity tag of the settings of a page: it changes whenever the page, its settings or the tool specific
+     * data moderators edit change.
+     *
+     * @param \stdClass $page
+     * @return string
+     */
+    public static function get_page_etag(\stdClass $page): string {
+        return '"' . (new helper())->get_data_changed((int) $page->id, helper::CHANGE_SETTINGS) . '"';
+    }
+
+    /**
+     * Reject a change if the client loaded an outdated version of the page, see {@see header_if_match}.
+     *
+     * @param ServerRequestInterface $request
+     * @param \stdClass $page
+     * @throws precondition_failed_exception
+     */
+    public static function require_if_match(ServerRequestInterface $request, \stdClass $page): void {
+        $expected = trim($request->getHeaderLine(header_if_match::NAME));
+        if ($expected !== '' && $expected !== '*' && $expected !== self::get_page_etag($page)) {
+            throw new precondition_failed_exception('pagechanged', 'mod_mootimeter');
+        }
+    }
+
+    /**
+     * Add the entity tag of a page to a response.
+     *
+     * @param ResponseInterface $response
+     * @param \stdClass $page
+     * @return ResponseInterface
+     */
+    public static function with_page_etag(ResponseInterface $response, \stdClass $page): ResponseInterface {
+        return $response->withHeader('ETag', self::get_page_etag($page));
     }
 
     /**

@@ -77,7 +77,7 @@ class pages {
         return new payload_response(
             payload: (new scale())->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -93,7 +93,10 @@ class pages {
         method: ['PATCH'],
         title: 'Change the settings of a page',
         description: 'Only the given settings are changed. The range can not be changed once ratings exist.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -113,6 +116,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_scale\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -130,6 +134,7 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $scale = new scale();
 
         $scale->update_settings($mootimeterpage, api_util::get_body($request));
@@ -137,7 +142,7 @@ class pages {
         return new payload_response(
             payload: $scale->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -155,7 +160,10 @@ class pages {
         title: 'Replace the statements of a page',
         description: 'Statements with an id are kept and changed, the others are created. Statements missing in the list '
             . 'are deleted with their ratings.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -173,6 +181,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_scale\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\validation_response(),
@@ -189,6 +198,7 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $scale = new scale();
 
         $scale->replace_statements($mootimeterpage, (array) (api_util::get_body($request)['items'] ?? []));
@@ -196,7 +206,7 @@ class pages {
         return new payload_response(
             payload: $scale->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 

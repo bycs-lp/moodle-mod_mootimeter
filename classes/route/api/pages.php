@@ -75,7 +75,7 @@ class pages {
         return new payload_response(
             payload: exporter::export_page(access::for_page($mootimeterpage)),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -93,7 +93,10 @@ class pages {
         description: 'Only the given properties are changed, either all or none of them. '
             . 'The anonymous mode can not be changed once answers exist. '
             . 'Opening or closing the submission stops a running countdown, starting a countdown opens the submission.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -124,6 +127,7 @@ class pages {
         responses: [
             new response(statuscode: 200, content: [new json_media_type(schema: new \mod_mootimeter\route\schema\page())]),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -141,13 +145,14 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         access::for_page($mootimeterpage)->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $helper = new helper();
         (new page_updater($helper))->update($mootimeterpage, api_util::get_body($request));
 
         return new payload_response(
             payload: exporter::export_page(access::for_page($helper->get_page($mootimeterpage->id))),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -193,7 +198,7 @@ class pages {
         return new payload_response(
             payload: exporter::export_page(access::for_page($helper->get_page($mootimeterpage->id))),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 

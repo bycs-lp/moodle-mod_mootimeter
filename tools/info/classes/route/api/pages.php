@@ -22,6 +22,7 @@ use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
 use mod_mootimeter\local\access;
+use mod_mootimeter\route\api_util;
 use mootimetertool_info\info;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -70,7 +71,7 @@ class pages {
         return new payload_response(
             payload: (new info())->export_page_data($access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 }

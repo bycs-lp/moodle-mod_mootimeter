@@ -74,7 +74,10 @@ class items {
         description: 'Moderators add statements at the end of the list until rankings exist. Participants suggest '
             . 'statements in the collection phase, limited per participant. A statement that exists already, ignoring the '
             . 'case, is rejected.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -90,6 +93,7 @@ class items {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\item())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -111,6 +115,9 @@ class items {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
+        if ($access->ismoderator) {
+            api_util::require_if_match($request, $mootimeterpage);
+        }
         $ranking = new ranking();
         $text = (string) (api_util::get_body($request)['text'] ?? '');
 
@@ -133,7 +140,10 @@ class items {
         title: 'Correct a statement',
         description: 'Only moderators can change statements, also once rankings exist.',
         pathtypes: [new path_parameter(name: 'itemId', type: param::INT, description: 'Id of the statement.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -148,6 +158,7 @@ class items {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\item())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\validation_response(),
@@ -164,6 +175,7 @@ class items {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
+        api_util::require_if_match($request, $mootimeterpage);
         $ranking = new ranking();
         $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
 
@@ -239,10 +251,14 @@ class items {
         description: 'Moderators delete every statement, participants their own suggestions while the submission is open '
             . 'and the page collects statements. Statements can not be deleted once rankings exist.',
         pathtypes: [new path_parameter(name: 'itemId', type: param::INT, description: 'Id of the statement.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         responses: [
             new \core\router\response\empty_response(),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -265,6 +281,9 @@ class items {
 
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
+        if ($access->ismoderator) {
+            api_util::require_if_match($request, $mootimeterpage);
+        }
         $ranking = new ranking();
         $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
         if (!$access->ismoderator) {
