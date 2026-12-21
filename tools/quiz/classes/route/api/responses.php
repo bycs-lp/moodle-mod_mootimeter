@@ -193,7 +193,7 @@ class responses {
             $response,
             $tool->export_response($mootimeterpage, $stored),
             [static::class, 'get_response'],
-            ['pageId' => $mootimeterpage->id, 'responseId' => $stored['id']],
+            ['pageId' => $mootimeterpage->id, 'responseId' => $tool->export_response_id($mootimeterpage, $stored['id'])],
         );
     }
 

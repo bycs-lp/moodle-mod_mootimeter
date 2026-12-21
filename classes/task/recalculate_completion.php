@@ -39,13 +39,17 @@ class recalculate_completion extends adhoc_task {
     }
 
     /**
-     * Queue the recalculation of an activity, at most once until it ran.
+     * Queue the recalculation of an activity, at most once per time until it ran.
      *
      * @param int $cmid
+     * @param int $runat time to run the recalculation, e.g. the end of a countdown, 0 for as soon as possible
      */
-    public static function queue(int $cmid): void {
+    public static function queue(int $cmid, int $runat = 0): void {
         $task = new self();
-        $task->set_custom_data(['cmid' => $cmid]);
+        $task->set_custom_data(['cmid' => $cmid, 'runat' => $runat]);
+        if ($runat) {
+            $task->set_next_run_time($runat);
+        }
         \core\task\manager::queue_adhoc_task($task, true);
     }
 

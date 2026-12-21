@@ -101,10 +101,10 @@ class responses {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
 
-        $items = $ranking->export_responses($mootimeterpage, $ranking->get_responses($mootimeterpage));
+        $items = $ranking->export_responses($access, $ranking->get_responses($mootimeterpage));
         if ($ranking->is_anonymous($mootimeterpage)) {
             // The requested order is ignored, it could reveal the order of submission.
             $items = $ranking->order_anonymously($mootimeterpage, $items, fn(array $item): int => $item['id']);
@@ -163,17 +163,21 @@ class responses {
         \stdClass $mootimeterpage,
     ): payload_response {
         api_util::require_sesskey($request);
-        access::for_tool_page($mootimeterpage, 'ranking');
+        $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
 
-        $stored = $ranking->submit_response($mootimeterpage, (array) (api_util::get_body($request)['itemIds'] ?? []));
+        $itemids = array_map(
+            fn($id): int => $ranking->resolve_item_id($access, (int) $id),
+            (array) (api_util::get_body($request)['itemIds'] ?? [])
+        );
+        $stored = $ranking->submit_response($mootimeterpage, $itemids);
 
         return api_util::created(
             $request,
             $response,
-            $ranking->export_responses($mootimeterpage, [$stored])[0],
+            $ranking->export_responses($access, [$stored])[0],
             [self::class, 'get_response'],
-            ['pageId' => $mootimeterpage->id, 'responseId' => $stored['id']],
+            ['pageId' => $mootimeterpage->id, 'responseId' => $ranking->export_response_id($mootimeterpage, $stored['id'])],
         );
     }
 
@@ -189,7 +193,8 @@ class responses {
         path: '/{responseId}',
         method: ['GET'],
         title: 'Get a response',
-        description: 'Participants can only get their own response.',
+        description: 'Participants can only get their own response. They get the number of correctly placed statements '
+            . 'only once they may see the results.',
         pathtypes: [new path_parameter(name: 'responseId', type: param::INT, description: 'Id of the response.')],
         responses: [
             new response(
@@ -209,7 +214,7 @@ class responses {
     ): payload_response {
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         return new payload_response(
-            payload: (new ranking())->export_responses($mootimeterpage, [static::get_accessible_response($access, $request)])[0],
+            payload: (new ranking())->export_responses($access, [static::get_accessible_response($access, $request)])[0],
             request: $request,
             response: $response,
         );

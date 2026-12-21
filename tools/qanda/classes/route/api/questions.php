@@ -63,8 +63,10 @@ class questions {
      */
     protected static function get_visible_question(access $access, ServerRequestInterface $request): \stdClass {
         $questionid = (int) $request->getAttribute('questionId');
-        $question = (new qanda())->get_question($access->get_page(), $questionid);
-        if (!$access->ismoderator && !empty($question->hidden)) {
+        $qanda = new qanda();
+        $questions = $qanda->get_visible_questions($access);
+        $question = $questions[$qanda->resolve_question_id($access->get_page(), $questionid, array_keys($questions))] ?? null;
+        if (!$question || (!$access->ismoderator && !empty($question->hidden))) {
             throw new \mod_mootimeter\exception\not_found_exception('questionnotfound', 'mootimetertool_qanda', $questionid);
         }
         return $question;
@@ -150,7 +152,7 @@ class questions {
             'hidden' => fn(\stdClass $q): bool => $access->ismoderator && !empty($q->hidden),
             'all' => fn(\stdClass $q): bool => $access->ismoderator || empty($q->hidden),
         };
-        $questions = $qanda->sort_questions($mootimeterpage, array_filter($qanda->get_questions($mootimeterpage), $filter), $order);
+        $questions = $qanda->sort_questions($mootimeterpage, array_filter($qanda->get_visible_questions($access), $filter), $order);
 
         return new payload_response(
             payload: api_util::collection($request, $qanda->export_questions($access, $questions)),
@@ -213,7 +215,7 @@ class questions {
             $response,
             $qanda->export_questions($access, [$question])[0],
             [self::class, 'get_question'],
-            ['pageId' => $mootimeterpage->id, 'questionId' => $question->id],
+            ['pageId' => $mootimeterpage->id, 'questionId' => $qanda->export_question_id($mootimeterpage, (int) $question->id)],
         );
     }
 

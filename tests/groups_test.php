@@ -1,0 +1,99 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace mod_mootimeter;
+
+use mod_mootimeter\exception\forbidden_exception;
+use mod_mootimeter\local\access;
+use PHPUnit\Framework\Attributes\CoversClass;
+
+/**
+ * Tests that separate groups and guests can not see or change the contributions of others.
+ *
+ * @package    mod_mootimeter
+ * @copyright  2026, ISB Bayern
+ * @author     Dr. Peter Mayer
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+#[CoversClass(access::class)]
+#[CoversClass(helper::class)]
+final class groups_test extends \advanced_testcase {
+    /**
+     * Participants in separate groups only see the questions and results of their own groups, teachers see all.
+     */
+    public function test_separate_groups(): void {
+        global $PAGE;
+
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_and_enrol($course, 'editingteacher');
+        $student1 = $generator->create_and_enrol($course, 'student');
+        $student2 = $generator->create_and_enrol($course, 'student');
+        $group1 = $generator->create_group(['courseid' => $course->id]);
+        $group2 = $generator->create_group(['courseid' => $course->id]);
+        $generator->create_group_member(['groupid' => $group1->id, 'userid' => $student1->id]);
+        $generator->create_group_member(['groupid' => $group2->id, 'userid' => $student2->id]);
+        $module = $generator->create_module('mootimeter', ['course' => $course->id, 'groupmode' => SEPARATEGROUPS]);
+
+        $this->setAdminUser();
+        $mtmgenerator = $generator->get_plugin_generator('mod_mootimeter');
+        $wordcloudpage = $mtmgenerator->create_page(['instance' => $module->id, 'tool' => 'wordcloud']);
+        $qandapage = $mtmgenerator->create_page(['instance' => $module->id, 'tool' => 'qanda']);
+        $helper = new helper();
+        $helper->set_tool_config($wordcloudpage, 'showonteacherpermission', '1');
+        $helper->set_tool_config($qandapage, 'showonteacherpermission', '1');
+
+        $wordcloud = new \mootimetertool_wordcloud\wordcloud();
+        $qanda = new \mootimetertool_qanda\qanda();
+        foreach ([[$student1, 'Group one'], [$student2, 'Group two']] as [$student, $text]) {
+            $this->setUser($student);
+            $wordcloud->submit_answer($wordcloudpage, $text);
+            $qanda->submit_question($qandapage, $text);
+        }
+
+        $this->setUser($student1);
+        $PAGE = new \moodle_page();
+        $words = $wordcloud->export_results(access::for_page($wordcloudpage))['words'];
+        $this->assertSame(['Group one'], array_column($words, 'text'));
+        $questions = $qanda->get_visible_questions(access::for_page($qandapage));
+        $this->assertSame(['Group one'], array_values(array_column($questions, 'text')));
+
+        $this->setUser($teacher);
+        $PAGE = new \moodle_page();
+        $words = $wordcloud->export_results(access::for_page($wordcloudpage))['words'];
+        $this->assertEqualsCanonicalizing(['Group one', 'Group two'], array_column($words, 'text'));
+        $this->assertCount(2, $qanda->get_visible_questions(access::for_page($qandapage)));
+    }
+
+    /**
+     * Guests share one account, so they can not answer.
+     */
+    public function test_guests_can_not_answer(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $module = $this->getDataGenerator()->create_module('mootimeter', ['course' => $course->id]);
+        $this->setAdminUser();
+        $page = $this->getDataGenerator()->get_plugin_generator('mod_mootimeter')->create_page([
+            'instance' => $module->id,
+            'tool' => 'wordcloud',
+        ]);
+
+        $this->setGuestUser();
+        $this->expectException(forbidden_exception::class);
+        (new \mootimetertool_wordcloud\wordcloud())->submit_answer($page, 'Guest');
+    }
+}

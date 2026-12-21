@@ -171,7 +171,7 @@ class responses {
             $response,
             $scale->export_responses($mootimeterpage, [$stored])[0],
             [self::class, 'get_response'],
-            ['pageId' => $mootimeterpage->id, 'responseId' => $stored['id']],
+            ['pageId' => $mootimeterpage->id, 'responseId' => $scale->export_response_id($mootimeterpage, $stored['id'])],
         );
     }
 

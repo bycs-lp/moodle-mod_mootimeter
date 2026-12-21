@@ -25,11 +25,10 @@ use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
-use mod_mootimeter\exception\conflict_exception;
-use mod_mootimeter\exception\validation_exception;
 use mod_mootimeter\helper;
 use mod_mootimeter\local\access;
 use mod_mootimeter\local\exporter;
+use mod_mootimeter\local\page_updater;
 use mod_mootimeter\route\api_util;
 use mod_mootimeter\route\schema\field;
 use Psr\Http\Message\ResponseInterface;
@@ -91,7 +90,8 @@ class pages {
     #[route(
         method: ['PATCH'],
         title: 'Change a page',
-        description: 'Only the given properties are changed. The anonymous mode can not be changed once answers exist. '
+        description: 'Only the given properties are changed, either all or none of them. '
+            . 'The anonymous mode can not be changed once answers exist. '
             . 'Opening or closing the submission stops a running countdown, starting a countdown opens the submission.',
         headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
         requestbody: new request_body(
@@ -140,84 +140,61 @@ class pages {
         \stdClass $mootimeterpage,
     ): payload_response {
         api_util::require_sesskey($request);
-        $access = access::for_page($mootimeterpage)->require_moderator();
-        $body = api_util::get_body($request);
+        access::for_page($mootimeterpage)->require_moderator();
         $helper = new helper();
-        $page = $mootimeterpage;
-
-        if (array_key_exists('anonymousMode', $body)) {
-            $anonymous = (bool) $body['anonymousMode'];
-            if ($anonymous !== !empty(helper::get_tool_config($page, 'anonymousmode'))) {
-                if ($helper->has_answers($page)) {
-                    throw new conflict_exception('anonymousmodelocked', 'mod_mootimeter');
-                }
-                $helper->set_tool_config($page, 'anonymousmode', $anonymous ? '1' : '0');
-            }
-        }
-        if (array_key_exists('question', $body)) {
-            $helper->set_tool_config($page, 'question', trim(param::TEXT->clean((string) $body['question'])));
-        }
-        if (array_key_exists('resultsPublished', $body)) {
-            $helper->set_tool_config($page, 'showonteacherpermission', $body['resultsPublished'] ? '1' : '0');
-        }
-        if (array_key_exists('visible', $body)) {
-            $helper->set_page_visibility($page, (bool) $body['visible']);
-        }
-        if (array_key_exists('position', $body)) {
-            $helper->move_page($page, (int) $body['position']);
-        }
-        if (array_key_exists('autoPublishResults', $body)) {
-            $helper->set_tool_config($page, 'autopublishresults', $body['autoPublishResults'] ? '1' : '0');
-        }
-        if (array_key_exists('participationVisible', $body)) {
-            $helper->set_tool_config($page, 'participationvisible', $body['participationVisible'] ? '1' : '0');
-        }
-        if (array_key_exists('submissionOpen', $body)) {
-            $helper->set_submission_open($page, (bool) $body['submissionOpen']);
-        }
-        if (array_key_exists('countdownSeconds', $body)) {
-            $seconds = (int) $body['countdownSeconds'];
-            if ($seconds === 0) {
-                $helper->cancel_countdown($page);
-            } else {
-                $helper->start_countdown($page, self::validate_countdown_seconds('countdownSeconds', $seconds));
-            }
-        }
-        if (array_key_exists('countdownDefaultSeconds', $body)) {
-            $seconds = (int) $body['countdownDefaultSeconds'];
-            if ($seconds !== 0) {
-                self::validate_countdown_seconds('countdownDefaultSeconds', $seconds);
-            }
-            $helper->set_default_countdown($page, $seconds);
-        }
-        if (array_key_exists('countdownExtendSeconds', $body)) {
-            $seconds = (int) $body['countdownExtendSeconds'];
-            $helper->extend_countdown($page, self::validate_countdown_seconds('countdownExtendSeconds', $seconds));
-        }
+        (new page_updater($helper))->update($mootimeterpage, api_util::get_body($request));
 
         return new payload_response(
-            payload: exporter::export_page(access::for_page($helper->get_page($page->id))),
+            payload: exporter::export_page(access::for_page($helper->get_page($mootimeterpage->id))),
             request: $request,
             response: $response,
         );
     }
 
     /**
-     * Validate the duration of a countdown.
+     * Register that a participant shows a page.
      *
-     * @param string $field name of the field in the request body
-     * @param int $seconds
-     * @return int the seconds
-     * @throws validation_exception if the duration is out of range
+     * @param ServerRequestInterface $request
+     * @param ResponseInterface $response
+     * @param \stdClass $mootimeterpage
+     * @return payload_response
      */
-    protected static function validate_countdown_seconds(string $field, int $seconds): int {
-        if ($seconds < helper::COUNTDOWN_MIN || $seconds > helper::COUNTDOWN_MAX) {
-            $range = (object) ['min' => helper::COUNTDOWN_MIN, 'max' => helper::COUNTDOWN_MAX];
-            throw new validation_exception('invalidcountdown', 'mod_mootimeter', $range, [
-                ['field' => $field, 'message' => get_string('invalidcountdown', 'mod_mootimeter', $range)],
-            ]);
+    #[route(
+        path: '/views',
+        method: ['POST'],
+        title: 'Register that a participant shows a page',
+        description: 'The first participant showing a page starts its default countdown, see countdownArmed of the page. '
+            . 'Moderators do not start the countdown. Returns the page with the current submission state.',
+        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        responses: [
+            new response(statuscode: 200, content: [new json_media_type(schema: new \mod_mootimeter\route\schema\page())]),
+            new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\forbidden_response(),
+            new \mod_mootimeter\route\response\not_found_response(),
+            new \mod_mootimeter\route\response\conflict_response(),
+        ],
+    )]
+    #[scopeset(
+        new \mod_mootimeter\route\scope\mootimeter\read(),
+        new \mod_mootimeter\route\scope\mootimeter\respond(),
+    )]
+    public function create_view(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        \stdClass $mootimeterpage,
+    ): payload_response {
+        api_util::require_sesskey($request);
+        $access = access::for_page($mootimeterpage);
+        $helper = new helper();
+        if (!$access->ismoderator) {
+            $helper->start_default_countdown($mootimeterpage);
         }
-        return $seconds;
+
+        return new payload_response(
+            payload: exporter::export_page(access::for_page($helper->get_page($mootimeterpage->id))),
+            request: $request,
+            response: $response,
+        );
     }
 
     /**

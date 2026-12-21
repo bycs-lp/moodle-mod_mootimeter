@@ -127,22 +127,26 @@ class wordcloud extends \mod_mootimeter\toolhelper {
 
         $this->require_submission_open($page);
         $text = $this->validate_text($text);
-        $ownanswers = array_filter(
-            $this->get_answers(self::ANSWER_TABLE, $page->id),
-            fn(\stdClass $answer): bool => (int) $answer->usermodified === (int) $USER->id
-        );
 
-        $maxanswers = $this->get_max_answers($page);
-        if ($maxanswers > 0 && count($ownanswers) >= $maxanswers) {
-            throw new conflict_exception('toomanyanswers', 'mootimetertool_wordcloud');
-        }
-        // Answers differing only in case count as duplicates, this keeps the wordcloud precise.
-        $owntexts = array_map(fn(\stdClass $answer): string => \core_text::strtolower($answer->answer), $ownanswers);
-        if (!$this->allows_duplicate_answers($page) && in_array(\core_text::strtolower($text), $owntexts, true)) {
-            throw new conflict_exception('duplicateanswer', 'mootimetertool_wordcloud');
-        }
+        // The limit is checked and the answer stored while holding the lock, parallel requests of the same user from
+        // several tabs or devices could exceed the limit otherwise.
+        $lock = self::answer_lock_key((int) $page->id, (int) $USER->id);
+        $answerid = self::with_lock($lock, function () use ($DB, $USER, $page, $text): int {
+            $conditions = ['pageid' => $page->id, 'usermodified' => $USER->id];
+            $ownanswers = $DB->get_records(self::ANSWER_TABLE, $conditions, '', 'id, answer');
 
-        [$answerid] = $this->store_answer(self::ANSWER_TABLE, [(object) ['pageid' => $page->id, 'answer' => $text]]);
+            $maxanswers = $this->get_max_answers($page);
+            if ($maxanswers > 0 && count($ownanswers) >= $maxanswers) {
+                throw new conflict_exception('toomanyanswers', 'mootimetertool_wordcloud');
+            }
+            // Answers differing only in case count as duplicates, this keeps the wordcloud precise.
+            $owntexts = array_map(fn(\stdClass $answer): string => \core_text::strtolower($answer->answer), $ownanswers);
+            if (!$this->allows_duplicate_answers($page) && in_array(\core_text::strtolower($text), $owntexts, true)) {
+                throw new conflict_exception('duplicateanswer', 'mootimetertool_wordcloud');
+            }
+
+            return $this->store_answer(self::ANSWER_TABLE, [(object) ['pageid' => $page->id, 'answer' => $text]])[0];
+        });
         return $DB->get_record(self::ANSWER_TABLE, ['id' => $answerid], '*', MUST_EXIST);
     }
 
@@ -158,6 +162,23 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         global $DB;
         return $DB->get_record(self::ANSWER_TABLE, ['id' => $answerid, 'pageid' => $page->id])
             ?: throw new not_found_exception('answernotfound', 'mootimetertool_wordcloud', $answerid);
+    }
+
+    /**
+     * Get an answer of a page by its exported id, see {@see \mod_mootimeter\toolhelper::export_response_id()}.
+     *
+     * @param \stdClass $page
+     * @param int $id
+     * @return \stdClass
+     * @throws not_found_exception
+     */
+    public function get_answer_by_exported_id(\stdClass $page, int $id): \stdClass {
+        if (!$this->is_anonymous($page)) {
+            return $this->get_answer($page, $id);
+        }
+        $answers = $this->get_answers(self::ANSWER_TABLE, $page->id);
+        $answerid = $this->resolve_public_id($page, $id, array_keys($answers), 'response');
+        return $answers[$answerid] ?? throw new not_found_exception('answernotfound', 'mootimetertool_wordcloud', $id);
     }
 
     /**
@@ -214,7 +235,7 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         // The time of anonymous answers could be matched with the completion times of the participants.
         $anonymous = $this->is_anonymous($page);
         return array_map(fn(\stdClass $answer): array => [
-            'id' => (int) $answer->id,
+            'id' => $this->export_response_id($page, (int) $answer->id),
             'text' => (string) $answer->answer,
             'fullName' => $names[(int) $answer->usermodified],
             'createdAt' => $anonymous ? null : api_util::format_datetime((int) $answer->timecreated),
@@ -266,8 +287,18 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         $page = $access->get_page();
         $available = $this->can_view_results($page, $access->ismoderator);
         $words = [];
-        if ($available) {
+        if ($available && $access->get_visible_userids() === null) {
             foreach ($this->get_answers_grouped(self::ANSWER_TABLE, $page->id, self::ANSWER_COLUMN) as $text => $count) {
+                $words[] = ['text' => (string) $text, 'count' => $count];
+            }
+        } else if ($available) {
+            // In separate groups only the answers of the own groups are counted.
+            $counts = [];
+            $answers = $access->filter_visible($this->get_answers(self::ANSWER_TABLE, $page->id), fn($a) => $a->usermodified);
+            foreach ($answers as $answer) {
+                $counts[$answer->answer] = ($counts[$answer->answer] ?? 0) + 1;
+            }
+            foreach ($counts as $text => $count) {
                 $words[] = ['text' => (string) $text, 'count' => $count];
             }
         }

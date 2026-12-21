@@ -60,8 +60,10 @@ class answers {
     protected static function get_accessible_answer(access $access, ServerRequestInterface $request): \stdClass {
         global $USER;
 
-        $answer = (new wordcloud())->get_answer($access->get_page(), (int) $request->getAttribute('answerId'));
-        if (!$access->ismoderator && (int) $answer->usermodified !== (int) $USER->id) {
+        $wordcloud = new wordcloud();
+        $answer = $wordcloud->get_answer_by_exported_id($access->get_page(), (int) $request->getAttribute('answerId'));
+        // Guests share one account, so an answer of a guest belongs to no single guest.
+        if (!$access->ismoderator && ((int) $answer->usermodified !== (int) $USER->id || isguestuser())) {
             throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
         }
         return $answer;
@@ -187,7 +189,7 @@ class answers {
             $response,
             $wordcloud->export_answer($mootimeterpage, $answer),
             [self::class, 'get_answer'],
-            ['pageId' => $mootimeterpage->id, 'answerId' => $answer->id],
+            ['pageId' => $mootimeterpage->id, 'answerId' => $wordcloud->export_response_id($mootimeterpage, (int) $answer->id)],
         );
     }
 

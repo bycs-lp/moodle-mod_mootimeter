@@ -34,6 +34,9 @@ use mod_mootimeter\helper;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class access {
+    /** @var int[]|null|false Users whose contributions the current user may see, false until calculated. */
+    private array|null|false $visibleuserids = false;
+
     /**
      * Constructor.
      *
@@ -155,6 +158,52 @@ final class access {
             (new helper())->require_submission_open($this->get_page());
         }
         return $this;
+    }
+
+    /**
+     * Get the users whose answers and contributions the current user may see.
+     *
+     * In separate groups participants only see the contributions of the members of their own groups, like in other
+     * activities with separate groups. Users who may access all groups see everything.
+     *
+     * @return int[]|null the user ids, null if the current user may see the contributions of everybody
+     */
+    public function get_visible_userids(): ?array {
+        global $USER;
+
+        if ($this->visibleuserids !== false) {
+            return $this->visibleuserids;
+        }
+        $this->visibleuserids = null;
+        if (
+            (int) groups_get_activity_groupmode($this->cm) === SEPARATEGROUPS
+                && !has_capability('moodle/site:accessallgroups', $this->context)
+        ) {
+            $userids = [(int) $USER->id];
+            $groups = groups_get_all_groups($this->cm->course, (int) $USER->id, $this->cm->groupingid, 'g.id');
+            if ($groups) {
+                $members = groups_get_groups_members(array_keys($groups), null, 'u.id');
+                $userids = array_merge($userids, array_map('intval', array_keys($members ?: [])));
+            }
+            $this->visibleuserids = array_values(array_unique($userids));
+        }
+        return $this->visibleuserids;
+    }
+
+    /**
+     * Keep the records the current user may see, see {@see self::get_visible_userids()}.
+     *
+     * @param array $records records or arrays
+     * @param \Closure $userof returns the user id of a record
+     * @return array the visible records, keys are preserved
+     */
+    public function filter_visible(array $records, \Closure $userof): array {
+        $userids = $this->get_visible_userids();
+        if ($userids === null) {
+            return $records;
+        }
+        $visible = array_flip($userids);
+        return array_filter($records, fn($record): bool => isset($visible[(int) $userof($record)]));
     }
 
     /**

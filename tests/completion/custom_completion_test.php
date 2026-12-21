@@ -192,8 +192,19 @@ final class custom_completion_test extends \advanced_testcase {
         $quiz->submit_response($pages['anonymous'], [$options['anonymous'][0], $options['anonymous'][1]]);
         $this->assertSame(COMPLETION_INCOMPLETE, $this->get_state('completioncorrectpages'));
 
-        // Correcting the selection completes the rule.
+        // Correcting the selection does not complete the rule while the submission is open, otherwise participants
+        // could change their answer until the completion reveals the correct one.
         $quiz->submit_response($pages['extra'], [$options['extra'][1], $options['extra'][0]]);
+        $this->assertSame(COMPLETION_INCOMPLETE, $this->get_state('completioncorrectpages'));
+
+        // Closing the submissions completes the rule in the background.
+        $this->setAdminUser();
+        $helper = new helper();
+        foreach ($pages as $page) {
+            $helper->set_submission_open($page, false);
+        }
+        $this->runAdhocTasks(recalculate_completion::class);
+        $this->setUser($this->student);
         $this->assertSame(COMPLETION_COMPLETE, $this->get_state('completioncorrectpages'));
         $this->assertSame(COMPLETION_COMPLETE, $this->get_stored_state());
 

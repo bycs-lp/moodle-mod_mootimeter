@@ -53,18 +53,11 @@ class items {
      * Export a statement for the current user.
      *
      * @param \stdClass $item
+     * @param access $access
      * @return array
      */
-    protected static function export(\stdClass $item): array {
-        global $USER;
-        return [
-            'id' => (int) $item->id,
-            'text' => (string) $item->text,
-            'suggested' => !empty($item->suggested),
-            'isOwn' => !empty($item->suggested) && (int) $item->usermodified === (int) $USER->id,
-            'myVote' => 0,
-            'score' => null,
-        ];
+    protected static function export(\stdClass $item, access $access): array {
+        return (new ranking())->export_item($item, $access) + ['myVote' => 0, 'score' => null];
     }
 
     /**
@@ -123,7 +116,7 @@ class items {
 
         $item = $access->ismoderator ? $ranking->add_item($mootimeterpage, $text) : $ranking->suggest_item($mootimeterpage, $text);
 
-        return new payload_response(payload: self::export($item), request: $request, response: $response->withStatus(201));
+        return new payload_response(payload: self::export($item, $access), request: $request, response: $response->withStatus(201));
     }
 
     /**
@@ -170,13 +163,13 @@ class items {
         \stdClass $mootimeterpage,
     ): payload_response {
         api_util::require_sesskey($request);
-        access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
-        $item = $ranking->get_item($mootimeterpage, (int) $request->getAttribute('itemId'));
+        $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
 
         $item = $ranking->update_item($mootimeterpage, $item, (string) (api_util::get_body($request)['text'] ?? ''));
 
-        return new payload_response(payload: self::export($item), request: $request, response: $response);
+        return new payload_response(payload: self::export($item, $access), request: $request, response: $response);
     }
 
     /**
@@ -224,7 +217,7 @@ class items {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
-        $item = $ranking->get_item($mootimeterpage, (int) $request->getAttribute('itemId'));
+        $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
 
         $ranking->vote($mootimeterpage, $item, (int) (api_util::get_body($request)['value'] ?? 0), $access->ismoderator);
 
@@ -273,7 +266,7 @@ class items {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
-        $item = $ranking->get_item($mootimeterpage, (int) $request->getAttribute('itemId'));
+        $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
         if (!$access->ismoderator) {
             if (empty($item->suggested) || (int) $item->usermodified !== (int) $USER->id) {
                 throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));

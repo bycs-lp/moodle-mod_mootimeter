@@ -468,6 +468,22 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @param int[] $optionids
      */
     protected function write_response(\stdClass $page, int $userid, array $optionids): void {
+        // Parallel submissions of the same user would both insert their answers without the lock.
+        $lock = self::answer_lock_key((int) $page->id, $userid);
+        self::with_lock($lock, fn() => $this->write_response_locked($page, $userid, $optionids));
+
+        $this->clear_caches($page->id);
+        $this->update_completion((int) $page->instance, $userid);
+    }
+
+    /**
+     * Write the answers of a user, the caller holds the answer lock of the user.
+     *
+     * @param \stdClass $page
+     * @param int $userid
+     * @param int[] $optionids
+     */
+    protected function write_response_locked(\stdClass $page, int $userid, array $optionids): void {
         global $DB;
 
         $table = $this->get_answer_table();
@@ -495,10 +511,6 @@ class quiz extends \mod_mootimeter\toolhelper {
             $DB->delete_records($table, ['id' => $record->id]);
         }
         $transaction->allow_commit();
-
-        $this->clear_caches($page->id);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
-        $this->update_completion((int) $page->instance, $userid);
     }
 
     /**
@@ -532,7 +544,7 @@ class quiz extends \mod_mootimeter\toolhelper {
      */
     public function get_response(\stdClass $page, int $responseid): array {
         foreach ($this->get_responses($page) as $response) {
-            if ($response['id'] === $responseid) {
+            if ($this->export_response_id($page, $response['id']) === $responseid) {
                 return $response;
             }
         }
@@ -635,7 +647,7 @@ class quiz extends \mod_mootimeter\toolhelper {
         // The time of anonymous responses could be matched with the completion times of the participants.
         $anonymous = $this->is_anonymous($page);
         return array_map(fn(array $response): array => [
-            'id' => $response['id'],
+            'id' => $this->export_response_id($page, $response['id']),
             'fullName' => $names[$response['userid']],
             'optionIds' => $response['optionids'],
             'createdAt' => $anonymous ? null : api_util::format_datetime($response['timecreated']),
@@ -656,7 +668,7 @@ class quiz extends \mod_mootimeter\toolhelper {
 
         $options = [];
         if ($available) {
-            $counts = $this->get_answers_grouped($this->get_answer_table(), $page->id, $this->get_answer_column());
+            $counts = $this->get_visible_counts($access);
             foreach ($this->get_answer_options($page->id) as $option) {
                 $options[] = [
                     'id' => (int) $option->id,
@@ -676,6 +688,25 @@ class quiz extends \mod_mootimeter\toolhelper {
             'options' => $options,
             'colors' => $colors ?: [self::CHARTJS_DEFAULT_COLOR],
         ];
+    }
+
+    /**
+     * Count the answers per option the current user may see.
+     *
+     * @param access $access access to the page
+     * @return int[] count by option id
+     */
+    protected function get_visible_counts(access $access): array {
+        $page = $access->get_page();
+        if ($access->get_visible_userids() === null) {
+            return $this->get_answers_grouped($this->get_answer_table(), $page->id, $this->get_answer_column());
+        }
+        $counts = [];
+        $answers = $access->filter_visible($this->get_answers($this->get_answer_table(), $page->id), fn($a) => $a->usermodified);
+        foreach ($answers as $answer) {
+            $counts[(int) $answer->optionid] = ($counts[(int) $answer->optionid] ?? 0) + 1;
+        }
+        return $counts;
     }
 
     #[\Override]

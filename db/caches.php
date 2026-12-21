@@ -27,11 +27,22 @@
 defined('MOODLE_INTERNAL') || die();
 
 $definitions = [
+    // Answers of pages, the keys contain the revision of the answers, outdated entries expire.
     'answers' => [
         'mode' => \core_cache\store::MODE_APPLICATION,
+        'simplekeys' => true,
+        'ttl' => 600,
     ],
+    // Revisions of the data of activities and pages. Must be shared by all web servers.
     'lastupdated' => [
         'mode' => \core_cache\store::MODE_APPLICATION,
+        'simplekeys' => true,
+        'simpledata' => true,
+    ],
+    // Settings of the pages used in the current request.
+    'toolsettings' => [
+        'mode' => \core_cache\store::MODE_REQUEST,
+        'simplekeys' => true,
     ],
     // Participants showing a page, sharded per time bucket. Must be shared by all web servers.
     'presence' => [

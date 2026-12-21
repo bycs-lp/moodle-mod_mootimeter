@@ -111,7 +111,16 @@ final class ranking_test extends route_testcase {
         $this->payload($this->api('PATCH', $this->path, ['useCorrectOrder' => true]));
 
         $this->setUser($this->student);
-        $this->api('POST', $this->path . '/responses', ['itemIds' => $ids]);
+        // Participants know the statements by public ids, their order does not reveal the correct order.
+        $publicids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
+        $this->assertEmpty(array_intersect($ids, $publicids));
+        $text = array_column($this->payload($this->api('GET', $this->path))['items'], 'text', 'id');
+        $ranked = [array_search('First', $text, true), array_search('Second', $text, true)];
+        $created = $this->payload($this->api('POST', $this->path . '/responses', ['itemIds' => $ranked]));
+        $this->assertSame($ranked, $created['itemIds']);
+        // The number of correct places would reveal the correct order before the results are published.
+        $this->assertNull($created['correctCount']);
+        $this->assertNull($this->payload($this->api('GET', $this->path . '/responses/' . $created['id']))['correctCount']);
         $this->assertFalse($this->payload($this->api('GET', $this->path . '/results'))['available']);
 
         $this->setUser($this->teacher);
@@ -142,7 +151,8 @@ final class ranking_test extends route_testcase {
 
         $this->setUser($this->student);
         $this->assert_problem($this->api('PATCH', $this->path . '/items/' . $item['id'], ['text' => 'X']), 403, 'nopermissions');
-        $this->assertSame(204, $this->api('PUT', $this->path . '/items/' . $item['id'] . '/vote', ['value' => 1])->getStatusCode());
+        $publicid = $this->payload($this->api('GET', $this->path))['items'][0]['id'];
+        $this->assertSame(204, $this->api('PUT', $this->path . '/items/' . $publicid . '/vote', ['value' => 1])->getStatusCode());
         $payload = $this->payload($this->api('GET', $this->path));
         $this->assertSame([1, 1, 0], [$payload['items'][0]['myVote'], $payload['items'][0]['score'], $payload['upvotesLeft']]);
 

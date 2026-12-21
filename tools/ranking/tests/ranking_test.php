@@ -245,17 +245,22 @@ final class ranking_test extends \advanced_testcase {
         foreach ([1, 2] as $ignored) {
             $this->participant();
             $PAGE = new \moodle_page();
-            $data = $ranking->export_page_data(\mod_mootimeter\local\access::for_page($this->page));
-            $orders[] = array_column($data['items'], 'id');
+            $access = \mod_mootimeter\local\access::for_page($this->page);
+            $data = $ranking->export_page_data($access);
+            // Participants get public ids, they do not reveal the order the statements were written in.
+            $orders[] = array_map(fn(int $id): int => $ranking->resolve_item_id($access, $id), array_column($data['items'], 'id'));
             $this->assertEqualsCanonicalizing($ids, end($orders));
+            $this->assertEmpty(array_intersect($ids, array_column($data['items'], 'id')));
         }
         $this->assertNotSame($orders[0], $orders[1]);
 
         $ranking->submit_response($this->page, array_reverse($ids));
         $PAGE = new \moodle_page();
-        $data = $ranking->export_page_data(\mod_mootimeter\local\access::for_page($this->page));
-        $this->assertSame(array_reverse($ids), array_column($data['items'], 'id'));
-        $this->assertSame(array_reverse($ids), $data['ownRanking']);
+        $access = \mod_mootimeter\local\access::for_page($this->page);
+        $data = $ranking->export_page_data($access);
+        $public = array_map(fn(int $id): int => $ranking->export_item_id($access, $id), array_reverse($ids));
+        $this->assertSame($public, array_column($data['items'], 'id'));
+        $this->assertSame($public, $data['ownRanking']);
     }
 
     /**

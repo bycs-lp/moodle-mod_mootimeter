@@ -266,8 +266,40 @@ final class helper_test extends \advanced_testcase {
         $helper->notify_data_changed(5, helper::CHANGE_ANSWERS);
         $this->assertEquals(1002000, $helper->get_data_changed(5, helper::CHANGE_ANSWERS));
 
-        // Unknown data gets the current revision.
-        $this->assertEquals(1002000, $helper->get_data_changed(6, helper::CHANGE_SETTINGS));
+        // Changes within the same millisecond still increase the revision.
+        $helper->notify_data_changed(5, helper::CHANGE_ANSWERS);
+        $this->assertEquals(1002001, $helper->get_data_changed(5, helper::CHANGE_ANSWERS));
+
+        // Unknown data gets the same revision with every request, polling clients do not reload again and again.
+        $this->assertSame(0, $helper->get_data_changed(6, helper::CHANGE_SETTINGS));
+        $clock->bump(2);
+        $this->assertSame(0, $helper->get_data_changed(6, helper::CHANGE_SETTINGS));
+    }
+
+    /**
+     * Revisions are increased after the commit of a transaction, not before.
+     */
+    public function test_transaction_defers_notifications(): void {
+        $this->resetAfterTest();
+        $this->mock_clock_with_frozen(1000);
+        $helper = new helper();
+
+        $helper->transaction(function () use ($helper): void {
+            $helper->notify_data_changed(5, helper::CHANGE_SETTINGS);
+            $this->assertSame(0, $helper->get_data_changed(5, helper::CHANGE_SETTINGS));
+        });
+        $this->assertEquals(1000000, $helper->get_data_changed(5, helper::CHANGE_SETTINGS));
+
+        // A rolled back transaction does not notify anybody.
+        try {
+            $helper->transaction(function () use ($helper): void {
+                $helper->notify_data_changed(7, helper::CHANGE_SETTINGS);
+                throw new \core\exception\moodle_exception('error');
+            });
+        } catch (\core\exception\moodle_exception $exception) {
+            $this->assertSame('error', $exception->errorcode);
+        }
+        $this->assertSame(0, $helper->get_data_changed(7, helper::CHANGE_SETTINGS));
     }
 
     /**

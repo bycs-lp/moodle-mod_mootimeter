@@ -157,6 +157,28 @@ final class pages_test extends route_testcase {
     }
 
     /**
+     * A change with an invalid value stores nothing, also not the valid values of the same request.
+     */
+    public function test_update_page_is_atomic(): void {
+        $page = $this->create_page('wordcloud', true, 'Old question');
+
+        $this->setUser($this->teacher);
+        $this->assert_problem(
+            $this->api('PATCH', '/pages/' . $page->id, ['question' => 'New question', 'countdownSeconds' => 1]),
+            422,
+            'invalidcountdown'
+        );
+        $this->assertSame('Old question', helper::get_tool_config($page, 'question'));
+
+        $this->assert_problem(
+            $this->api('PATCH', '/pages/' . $page->id, ['question' => 'New question', 'countdownExtendSeconds' => 60]),
+            409,
+            'nocountdown'
+        );
+        $this->assertSame('Old question', helper::get_tool_config($page, 'question'));
+    }
+
+    /**
      * Moderators open and close the submission and control the countdown.
      */
     public function test_update_page_submission(): void {

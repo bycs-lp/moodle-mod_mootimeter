@@ -142,13 +142,17 @@ final class scale_test extends route_testcase {
         $items = $this->payload($this->api('GET', $base))['items'];
         $this->assertSame([get_string('anonymous_name', 'mod_mootimeter')], array_column($items, 'fullName'));
         $this->assertNull($items[0]['createdAt']);
+        // Anonymous responses get public ids, the ids would reveal the order of submission.
+        $this->assertNotSame($own['id'], $items[0]['id']);
+        $this->assert_problem($this->api('GET', $base . '/' . $own['id']), 404);
+        $publicid = $items[0]['id'];
 
         $other = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
         $this->setUser($other);
-        $this->assert_problem($this->api('DELETE', $base . '/' . $own['id']), 403, 'nopermissions');
+        $this->assert_problem($this->api('DELETE', $base . '/' . $publicid), 403, 'nopermissions');
 
         $this->setUser($this->student);
-        $this->assertSame(204, $this->api('DELETE', $base . '/' . $own['id'])->getStatusCode());
+        $this->assertSame(204, $this->api('DELETE', $base . '/' . $publicid)->getStatusCode());
         $this->assertFalse((new scale())->has_answers($this->page));
     }
 
