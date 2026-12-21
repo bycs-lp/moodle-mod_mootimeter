@@ -48,6 +48,7 @@ class backup_mootimetertool_quiz_subplugin extends backup_subplugin {
             );
             $subpluginwrapper->add_child($subpluginquizanswers);
             $subpluginquizanswers->set_source_table('mootimetertool_quiz_answers', ['pageid' => backup::VAR_PARENTID]);
+            $subpluginquizanswers->annotate_ids('user', 'usermodified');
         }
 
         return $subplugin;

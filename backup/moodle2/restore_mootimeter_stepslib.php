@@ -77,7 +77,8 @@ class restore_mootimeter_activity_structure_step extends restore_activity_struct
         $oldid = $data->id;
         $data->instance = $this->get_mappingid('mootimeter_id', $data->instance);
         $newid = $DB->insert_record('mootimeter_pages', $data);
-        $this->set_mapping('mootimeter_page_id', $oldid, $newid);
+        // The tools store their files with the page id as item id.
+        $this->set_mapping('mootimeter_page_id', $oldid, $newid, true);
     }
 
     /**
