@@ -23,7 +23,7 @@
  */
 
 import React, {useState} from 'react';
-import {ApiError, post, put} from '@moodle/lms/mod_mootimeter/lib/api';
+import {ApiError, getPageEtag, post, put} from '@moodle/lms/mod_mootimeter/lib/api';
 import {useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {addToast, displayError, type ModalContentProps} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import Sortable from './sortable';
@@ -105,10 +105,12 @@ export function CorrectOrderModal({pageId, items, onChanged, close}: CorrectOrde
     const s = useStrings(COMPONENT, ['correctorder_undefined', 'savecorrectorder']);
     const c = useStrings('core', ['cancel']);
     const [order, setOrder] = useState<Item[]>(items);
+    // The order is a draft of the statements as opened, a change of somebody else in between must be rejected.
+    const [etag] = useState(() => getPageEtag(pageId));
 
     const save = async() => {
         try {
-            await put(COMPONENT, `/pages/${pageId}/items`, {items: order.map(({id, text}) => ({id, text}))});
+            await put(COMPONENT, `/pages/${pageId}/items`, {items: order.map(({id, text}) => ({id, text}))}, {ifMatch: etag});
             onChanged();
             close();
         } catch (error) {

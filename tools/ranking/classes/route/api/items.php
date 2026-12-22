@@ -123,8 +123,8 @@ class items {
             $request,
             $mootimeterpage,
             fn() => $access->ismoderator
-                ? $ranking->add_item($mootimeterpage, $text)
-                : $ranking->suggest_item($mootimeterpage, $text),
+                ? $ranking->add_item($mootimeterpage, $text, $access)
+                : $ranking->suggest_item($mootimeterpage, $text, $access),
             $access->ismoderator,
         );
 

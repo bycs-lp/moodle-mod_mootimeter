@@ -463,16 +463,17 @@ class ranking extends \mod_mootimeter\toolhelper {
      *
      * @param \stdClass $page
      * @param string $text
+     * @param access|null $access access of the moderator, null for all groups
      * @return \stdClass the new statement
      * @throws conflict_exception|validation_exception
      */
-    public function add_item(\stdClass $page, string $text): \stdClass {
+    public function add_item(\stdClass $page, string $text, ?access $access = null): \stdClass {
         global $USER;
 
         if ($this->has_answers($page)) {
             throw new conflict_exception('itemslocked', 'mootimetertool_ranking');
         }
-        return $this->insert_item($page, $this->clean_text($text, 'text'), (int) $USER->id, false);
+        return $this->insert_item($page, $this->clean_text($text, 'text'), (int) $USER->id, false, $access);
     }
 
     /**
@@ -504,16 +505,19 @@ class ranking extends \mod_mootimeter\toolhelper {
      * @param string $text the cleaned text
      * @param int $userid the author
      * @param bool $suggested whether a participant suggested the statement
+     * @param access|null $access access of the author, duplicates are only checked among the statements visible to them
      * @return \stdClass
      */
-    protected function insert_item(\stdClass $page, string $text, int $userid, bool $suggested): \stdClass {
+    protected function insert_item(\stdClass $page, string $text, int $userid, bool $suggested, ?access $access): \stdClass {
         global $DB;
 
         $items = $this->get_items($page);
         if (count($items) >= self::MAX_ITEMS) {
             throw new conflict_exception('toomanyitems', 'mootimetertool_ranking', self::MAX_ITEMS);
         }
-        $texts = array_map(fn(\stdClass $item): string => \core_text::strtolower($item->text), $items);
+        // Suggestions of other groups stay hidden, the same text may be suggested in each group.
+        $visible = $this->get_visible_items($page, $access);
+        $texts = array_map(fn(\stdClass $item): string => \core_text::strtolower($item->text), $visible);
         if (in_array(\core_text::strtolower($text), $texts, true)) {
             throw new conflict_exception('duplicateitem', 'mootimetertool_ranking');
         }
@@ -535,10 +539,11 @@ class ranking extends \mod_mootimeter\toolhelper {
      *
      * @param \stdClass $page
      * @param string $text
+     * @param access|null $access access of the participant, null for all groups
      * @return \stdClass the new statement
      * @throws conflict_exception|validation_exception
      */
-    public function suggest_item(\stdClass $page, string $text): \stdClass {
+    public function suggest_item(\stdClass $page, string $text, ?access $access = null): \stdClass {
         global $USER;
 
         $this->require_submission_open($page);
@@ -554,7 +559,7 @@ class ranking extends \mod_mootimeter\toolhelper {
         if ($limit && count($own) >= $limit) {
             throw new conflict_exception('toomanysuggestions', 'mootimetertool_ranking', $limit);
         }
-        return $this->insert_item($page, $text, (int) $USER->id, true);
+        return $this->insert_item($page, $text, (int) $USER->id, true, $access);
     }
 
     /**

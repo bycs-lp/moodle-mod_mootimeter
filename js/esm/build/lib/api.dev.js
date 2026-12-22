@@ -42,6 +42,7 @@ const pageIdOf = /* @__PURE__ */ __name((path) => Number(/^\/pages\/(\d+)(\/|\?|
 const forgetPageEtag = /* @__PURE__ */ __name((pageId) => {
   pageEtags.delete(pageId);
 }, "forgetPageEtag");
+const getPageEtag = /* @__PURE__ */ __name((pageId) => pageEtags.get(pageId), "getPageEtag");
 function request(method, component, path, body, options = {}) {
   const pageid = pageIdOf(path);
   if (method === "GET" || !pageid) {
@@ -80,8 +81,9 @@ async function send(method, component, path, body, options) {
     if (method !== "GET") {
       headers["X-Moodle-Sesskey"] = config.sesskey;
     }
-    if (method !== "GET" && pageEtags.has(pageid)) {
-      headers["If-Match"] = pageEtags.get(pageid);
+    const etag = options.ifMatch ?? pageEtags.get(pageid);
+    if (method !== "GET" && etag) {
+      headers["If-Match"] = etag;
     }
     let response;
     let text;
@@ -136,7 +138,7 @@ async function getAll(component, path) {
 }
 __name(getAll, "getAll");
 const post = /* @__PURE__ */ __name((component, path, body = {}) => request("POST", component, path, body), "post");
-const put = /* @__PURE__ */ __name((component, path, body) => request("PUT", component, path, body), "put");
+const put = /* @__PURE__ */ __name((component, path, body, options = {}) => request("PUT", component, path, body, options), "put");
 const patch = /* @__PURE__ */ __name((component, path, body) => request("PATCH", component, path, body), "patch");
 const remove = /* @__PURE__ */ __name((component, path) => request("DELETE", component, path), "remove");
 export {
@@ -147,6 +149,7 @@ export {
   forgetPageEtag,
   get,
   getAll,
+  getPageEtag,
   patch,
   post,
   put,

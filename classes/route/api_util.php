@@ -45,6 +45,9 @@ final class api_util {
     /** @var int Maximum number of items per page of a collection. */
     const MAX_PAGE_SIZE = 100;
 
+    /** @var \WeakMap|null Entity tag of each changed page record as committed by this request, see {@see self::change_page()}. */
+    private static ?\WeakMap $changedetags = null;
+
     /**
      * Require the session key for requests authenticated by the session cookie.
      *
@@ -93,6 +96,10 @@ final class api_util {
      * The lock serialises the changes of moderators and the submissions of participants, so a check of the revision,
      * of existing answers or of the statements of a page stays valid until the change is committed.
      *
+     * The entity tag of the committed change is taken while still holding the lock and used by
+     * {@see self::with_page_etag()} for the same page record: a change of somebody else after the lock is released
+     * must not be covered by the entity tag the client gets together with the result of its change.
+     *
      * @param ServerRequestInterface $request
      * @param \stdClass $page
      * @param callable $change
@@ -109,19 +116,25 @@ final class api_util {
             if ($checkifmatch) {
                 self::require_if_match($request, $page);
             }
-            return (new helper())->transaction($change);
+            $result = (new helper())->transaction($change);
+            self::$changedetags ??= new \WeakMap();
+            self::$changedetags[$page] = self::get_page_etag($page);
+            return $result;
         });
     }
 
     /**
      * Add the entity tag of a page to a response.
      *
+     * After a change of the page by this request it is the entity tag of the committed change, see
+     * {@see self::change_page()}.
+     *
      * @param ResponseInterface $response
      * @param \stdClass $page
      * @return ResponseInterface
      */
     public static function with_page_etag(ResponseInterface $response, \stdClass $page): ResponseInterface {
-        return $response->withHeader('ETag', self::get_page_etag($page));
+        return $response->withHeader('ETag', self::$changedetags[$page] ?? self::get_page_etag($page));
     }
 
     /**

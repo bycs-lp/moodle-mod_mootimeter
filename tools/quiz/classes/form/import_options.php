@@ -166,20 +166,23 @@ class import_options extends dynamic_form {
         $tool = $this->get_tool();
         $texts = self::parse_options($this->get_draft_content((int) $data->csvfile));
 
-        $items = [];
-        if ($data->mode !== self::MODE_REPLACE) {
-            foreach ($tool->get_answer_options($page->id) as $option) {
-                $items[] = [
-                    'id' => (int) $option->id,
-                    'text' => $option->optiontext,
-                    'isCorrect' => !empty($option->optioniscorrect),
-                ];
+        // The kept options are read under the page lock, so the import does not restore options deleted in between.
+        $tool::with_lock($tool::page_lock_key((int) $page->id), function () use ($data, $page, $tool, $texts): void {
+            $items = [];
+            if ($data->mode !== self::MODE_REPLACE) {
+                foreach ($tool->get_answer_options($page->id) as $option) {
+                    $items[] = [
+                        'id' => (int) $option->id,
+                        'text' => $option->optiontext,
+                        'isCorrect' => !empty($option->optioniscorrect),
+                    ];
+                }
             }
-        }
-        foreach ($texts as $text) {
-            $items[] = ['text' => $text];
-        }
-        $tool->replace_options($page, $items);
+            foreach ($texts as $text) {
+                $items[] = ['text' => $text];
+            }
+            $tool->replace_options($page, $items);
+        });
 
         return ['count' => count($texts)];
     }

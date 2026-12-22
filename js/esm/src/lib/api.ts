@@ -63,6 +63,8 @@ export type RequestOptions = {
     signal?: AbortSignal;
     // Milliseconds after which the request is aborted.
     timeout?: number;
+    // Entity tag of the page the change is based on, e.g. the one of a draft held in a modal. Defaults to the last one.
+    ifMatch?: string;
 };
 
 // The entity tags of the pages as last received, sent with changes so that the server rejects outdated changes.
@@ -105,6 +107,14 @@ const pageIdOf = (path: string): number => Number(/^\/pages\/(\d+)(\/|\?|$)/.exe
 export const forgetPageEtag = (pageId: number): void => {
     pageEtags.delete(pageId);
 };
+
+/**
+ * Get the entity tag of a page as last received, drafts keep it to send it with their change.
+ *
+ * @param pageId
+ * @returns The entity tag, undefined if the page has not been loaded yet.
+ */
+export const getPageEtag = (pageId: number): string | undefined => pageEtags.get(pageId);
 
 /**
  * Send a request to the REST API.
@@ -191,8 +201,9 @@ async function send<T>(
         if (method !== 'GET') {
             headers['X-Moodle-Sesskey'] = config.sesskey;
         }
-        if (method !== 'GET' && pageEtags.has(pageid)) {
-            headers['If-Match'] = pageEtags.get(pageid) as string;
+        const etag = options.ifMatch ?? pageEtags.get(pageid);
+        if (method !== 'GET' && etag) {
+            headers['If-Match'] = etag;
         }
         let response: Response;
         let text: string;
@@ -283,10 +294,11 @@ export const post = <T>(component: string, path: string, body: unknown = {}): Pr
  * @param component
  * @param path
  * @param body
+ * @param options
  * @returns The new representation, if the API returns one.
  */
-export const put = <T>(component: string, path: string, body: unknown): Promise<T> =>
-    request<T>('PUT', component, path, body);
+export const put = <T>(component: string, path: string, body: unknown, options: RequestOptions = {}): Promise<T> =>
+    request<T>('PUT', component, path, body, options);
 
 /**
  * Change a resource partially.

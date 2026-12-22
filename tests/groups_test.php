@@ -89,6 +89,46 @@ final class groups_test extends \advanced_testcase {
     }
 
     /**
+     * Suggestions of another group stay hidden: the same statement can be suggested in each group.
+     */
+    public function test_separate_groups_ranking_suggestions(): void {
+        global $PAGE;
+
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_and_enrol($course, 'editingteacher');
+        $students = [];
+        foreach ([1, 2] as $index) {
+            $students[$index] = $generator->create_and_enrol($course, 'student');
+            $group = $generator->create_group(['courseid' => $course->id]);
+            $generator->create_group_member(['groupid' => $group->id, 'userid' => $students[$index]->id]);
+        }
+        $module = $generator->create_module('mootimeter', ['course' => $course->id, 'groupmode' => SEPARATEGROUPS]);
+
+        $this->setAdminUser();
+        $page = $generator->get_plugin_generator('mod_mootimeter')->create_page(['instance' => $module->id, 'tool' => 'ranking']);
+        $ranking = new \mootimetertool_ranking\ranking();
+        $ranking->update_settings($page, ['source' => \mootimetertool_ranking\ranking::SOURCE_PARTICIPANTS]);
+
+        foreach ($students as $student) {
+            $this->setUser($student);
+            $PAGE = new \moodle_page();
+            $ranking->suggest_item($page, 'Same', access::for_page($page));
+        }
+        $this->assertCount(2, $ranking->get_items($page));
+
+        $this->setUser($teacher);
+        $PAGE = new \moodle_page();
+        try {
+            $ranking->add_item($page, 'same', access::for_page($page));
+            $this->fail('Teachers see the suggestions of all groups.');
+        } catch (\mod_mootimeter\exception\conflict_exception $e) {
+            $this->assertSame('duplicateitem', $e->errorcode);
+        }
+    }
+
+    /**
      * Guests share one account, so they can not answer.
      */
     public function test_guests_can_not_answer(): void {

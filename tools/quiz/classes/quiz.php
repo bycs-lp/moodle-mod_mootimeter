@@ -355,72 +355,76 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @throws validation_exception if items reference foreign options or too many options are added
      */
     public function replace_options(\stdClass $page, array $items): void {
-        global $DB, $USER;
+        // Under the page lock, so answers can not select options that are deleted in between.
+        self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $items): void {
+            global $DB, $USER;
 
-        $existing = $this->get_answer_options($page->id);
-        $keep = [];
-        $new = 0;
-        foreach ($items as $index => $item) {
-            if (!empty($item['id'])) {
-                if (!isset($existing[$item['id']])) {
-                    throw new validation_exception('unknownoption', 'mootimetertool_quiz', null, [
-                        ['field' => "items[$index].id", 'message' => get_string('unknownoption', 'mootimetertool_quiz')],
-                    ]);
-                }
-                $keep[(int) $item['id']] = $item;
-            } else {
-                $new++;
-            }
-        }
-        if ($new > self::MAX_IMPORT_OPTIONS) {
-            throw new validation_exception('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS, [
-                ['field' => 'items', 'message' => get_string('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS)],
-            ]);
-        }
-
-        // One transaction: the clients reload once after the commit, not once per option.
-        $this->transaction(function () use ($DB, $USER, $page, $items, $existing, $keep): void {
-            $removed = array_diff(array_keys($existing), array_keys($keep));
-            if ($removed) {
-                [$insql, $params] = $DB->get_in_or_equal($removed, SQL_PARAMS_NAMED);
-                $DB->delete_records_select($this->get_answer_table(), "optionid $insql", $params);
-                $DB->delete_records_select($this->get_answer_option_table(), "id $insql", $params);
-            }
-            $new = [];
-            foreach ($items as $item) {
-                $text = trim(param::TEXT->clean((string) ($item['text'] ?? '')));
-                $iscorrect = isset($item['isCorrect']) ? (int) (bool) $item['isCorrect'] : null;
-                if (empty($item['id'])) {
-                    $option = (object) [
-                        'pageid' => $page->id,
-                        'usermodified' => $USER->id,
-                        'optiontext' => $text,
-                        'timecreated' => self::now(),
-                        'timemodified' => 0,
-                    ];
-                    if ($this->supports_correct_options()) {
-                        $option->optioniscorrect = (int) $iscorrect;
+            $existing = $this->get_answer_options($page->id);
+            $keep = [];
+            $new = 0;
+            foreach ($items as $index => $item) {
+                if (!empty($item['id'])) {
+                    if (!isset($existing[$item['id']])) {
+                        throw new validation_exception('unknownoption', 'mootimetertool_quiz', null, [
+                            ['field' => "items[$index].id", 'message' => get_string('unknownoption', 'mootimetertool_quiz')],
+                        ]);
                     }
-                    $new[] = $option;
-                    continue;
-                }
-                $option = $existing[$item['id']];
-                $changed = (string) $option->optiontext !== $text;
-                if ($iscorrect !== null && $this->supports_correct_options()) {
-                    $changed = $changed || (int) $option->optioniscorrect !== $iscorrect;
-                    $option->optioniscorrect = $iscorrect;
-                }
-                if ($changed) {
-                    $option->optiontext = $text;
-                    $option->timemodified = self::now();
-                    $DB->update_record($this->get_answer_option_table(), $option);
+                    $keep[(int) $item['id']] = $item;
+                } else {
+                    $new++;
                 }
             }
-            if ($new) {
-                $DB->insert_records($this->get_answer_option_table(), $new);
+            if ($new > self::MAX_IMPORT_OPTIONS) {
+                $message = get_string('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS);
+                throw new validation_exception('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS, [
+                    ['field' => 'items', 'message' => $message],
+                ]);
             }
-            $this->clear_caches((int) $page->id);
-            $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+
+            // One transaction: the clients reload once after the commit, not once per option.
+            $this->transaction(function () use ($DB, $USER, $page, $items, $existing, $keep): void {
+                $removed = array_diff(array_keys($existing), array_keys($keep));
+                if ($removed) {
+                    [$insql, $params] = $DB->get_in_or_equal($removed, SQL_PARAMS_NAMED);
+                    $DB->delete_records_select($this->get_answer_table(), "optionid $insql", $params);
+                    $DB->delete_records_select($this->get_answer_option_table(), "id $insql", $params);
+                }
+                $new = [];
+                foreach ($items as $item) {
+                    $text = trim(param::TEXT->clean((string) ($item['text'] ?? '')));
+                    $iscorrect = isset($item['isCorrect']) ? (int) (bool) $item['isCorrect'] : null;
+                    if (empty($item['id'])) {
+                        $option = (object) [
+                            'pageid' => $page->id,
+                            'usermodified' => $USER->id,
+                            'optiontext' => $text,
+                            'timecreated' => self::now(),
+                            'timemodified' => 0,
+                        ];
+                        if ($this->supports_correct_options()) {
+                            $option->optioniscorrect = (int) $iscorrect;
+                        }
+                        $new[] = $option;
+                        continue;
+                    }
+                    $option = $existing[$item['id']];
+                    $changed = (string) $option->optiontext !== $text;
+                    if ($iscorrect !== null && $this->supports_correct_options()) {
+                        $changed = $changed || (int) $option->optioniscorrect !== $iscorrect;
+                        $option->optioniscorrect = $iscorrect;
+                    }
+                    if ($changed) {
+                        $option->optiontext = $text;
+                        $option->timemodified = self::now();
+                        $DB->update_record($this->get_answer_option_table(), $option);
+                    }
+                }
+                if ($new) {
+                    $DB->insert_records($this->get_answer_option_table(), $new);
+                }
+                $this->clear_caches((int) $page->id);
+                $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+            });
         });
         $this->queue_completion_recalculation((int) $page->instance);
     }
