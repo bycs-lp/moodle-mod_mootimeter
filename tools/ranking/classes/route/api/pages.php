@@ -217,15 +217,17 @@ class pages {
         $ranking = new ranking();
 
         $items = (array) (api_util::get_body($request)['items'] ?? []);
-        if (count($ranking->get_visible_items($mootimeterpage, $access)) !== count($ranking->get_items($mootimeterpage))) {
-            // The list contains suggestions of groups the moderator can not see, replacing it would delete them.
-            throw new \mod_mootimeter\exception\forbidden_exception(
-                'nopermissions',
-                'error',
-                get_capability_string('moodle/site:accessallgroups')
-            );
-        }
-        api_util::change_page($request, $mootimeterpage, fn() => $ranking->replace_items($mootimeterpage, $items));
+        api_util::change_page($request, $mootimeterpage, function () use ($ranking, $mootimeterpage, $access, $items): void {
+            // Checked under the lock: a suggestion of a group the moderator can not see would be deleted by the replacement.
+            if (count($ranking->get_visible_items($mootimeterpage, $access)) !== count($ranking->get_items($mootimeterpage))) {
+                throw new \mod_mootimeter\exception\forbidden_exception(
+                    'nopermissions',
+                    'error',
+                    get_capability_string('moodle/site:accessallgroups')
+                );
+            }
+            $ranking->replace_items($mootimeterpage, $items);
+        });
 
         // The entity tag is read before the payload, so it is never newer than the exported data.
         $response = api_util::with_page_etag($response, $mootimeterpage);

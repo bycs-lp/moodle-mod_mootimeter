@@ -309,6 +309,8 @@ class questions {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
+        global $DB;
+
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'qanda');
         $question = static::get_visible_question($access, $request);
@@ -318,14 +320,18 @@ class questions {
             if (array_diff(array_keys($changes), ['text'])) {
                 throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
             }
-            // Votes for a changed question would support something else.
-            if ((int) $question->votes > 0) {
-                throw new conflict_exception('questionhasvotes', 'mootimetertool_qanda');
-            }
         }
         $qanda = new qanda();
 
-        $qanda->update_question($mootimeterpage, $question, $changes);
+        $update = function () use ($DB, $access, $qanda, $mootimeterpage, $question, $changes): void {
+            // Votes for a changed question would support something else. Votes of all groups count, also the ones the
+            // author does not see.
+            if (!$access->ismoderator && $DB->record_exists('mootimetertool_qanda_votes', ['questionid' => $question->id])) {
+                throw new conflict_exception('questionhasvotes', 'mootimetertool_qanda');
+            }
+            $qanda->update_question($mootimeterpage, $question, $changes);
+        };
+        api_util::change_page($request, $mootimeterpage, $update, false);
         // Reloaded with the votes of the groups the user may see, the stored sum contains all groups.
         $question = static::get_visible_question($access, $request);
 
