@@ -62,6 +62,9 @@ class helper {
     /** @var array|null Revisions to increase once the running transaction is committed, null outside of transactions. */
     private static ?array $deferredchanges = null;
 
+    /** @var array Completions to recalculate once the running transaction is committed, see {@see self::transaction()}. */
+    private static array $deferredcompletions = [];
+
     /** @var bool[] Locks held by this request, keyed by resource. */
     private static array $heldlocks = [];
 
@@ -632,6 +635,7 @@ class helper {
         $outer = self::$deferredchanges === null;
         if ($outer) {
             self::$deferredchanges = [];
+            self::$deferredcompletions = [];
         }
         $transaction = $DB->start_delegated_transaction();
         try {
@@ -640,6 +644,7 @@ class helper {
         } catch (\Throwable $exception) {
             if ($outer) {
                 self::$deferredchanges = null;
+                self::$deferredcompletions = [];
             }
             if ($transaction->is_disposed()) {
                 // The commit itself failed, the transaction has been disposed already.
@@ -652,6 +657,12 @@ class helper {
             self::$deferredchanges = null;
             foreach ($changes as [$id, $identifier]) {
                 $this->notify_data_changed($id, $identifier);
+            }
+            // Calculated after the revisions increased, otherwise the calculation reads the cached answers before the change.
+            $completions = self::$deferredcompletions;
+            self::$deferredcompletions = [];
+            foreach ($completions as [$instanceid, $userid]) {
+                $this->update_completion($instanceid, $userid);
             }
         }
         return $result;
@@ -1006,12 +1017,18 @@ class helper {
     /**
      * Recalculate the completion of a user after the answers of the user changed.
      *
+     * Within {@see self::transaction()} the calculation runs after the commit and the increase of the revisions.
+     *
      * @param int $instanceid
      * @param int $userid
      */
     public function update_completion(int $instanceid, int $userid): void {
         global $CFG;
 
+        if (self::$deferredchanges !== null) {
+            self::$deferredcompletions[$instanceid . '_' . $userid] = [$instanceid, $userid];
+            return;
+        }
         $cm = self::get_cm_by_instance($instanceid);
         if (!self::uses_custom_completion($cm)) {
             return;

@@ -254,10 +254,10 @@ class responses {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
-        $userid = static::get_accessible_response($access, $request)['userid'];
 
-        // Checked under the lock: the submission may be closed and statements may be added meanwhile.
-        api_util::change_page($request, $mootimeterpage, function () use ($access, $ranking, $mootimeterpage, $userid): void {
+        // Resolved and checked under the lock: the submission may be closed and statements may be added meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $ranking, $mootimeterpage, $request): void {
+            $userid = static::get_accessible_response($access, $request)['userid'];
             $access->require_submission_open_for_participants();
             $stored = $ranking->get_responses($mootimeterpage)[$userid] ?? null;
             if (!$stored) {

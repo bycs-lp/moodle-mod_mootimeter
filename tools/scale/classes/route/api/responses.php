@@ -243,10 +243,10 @@ class responses {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'scale');
-        $answer = static::get_accessible_response($access, $request);
 
-        // The state is checked under the lock, the submission may be closed meanwhile.
-        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $answer): void {
+        // Resolved and checked under the lock: a new submission replaces the response, the submission may be closed.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $request): void {
+            $answer = static::get_accessible_response($access, $request);
             $access->require_submission_open_for_participants();
             (new scale())->delete_response($mootimeterpage, $answer);
         }, false);

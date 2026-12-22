@@ -317,10 +317,10 @@ class answers {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'wordcloud');
-        $answer = static::get_accessible_answer($access, $request);
 
-        // The state is checked under the lock, the submission may be closed meanwhile.
-        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $answer): void {
+        // Resolved and checked under the lock: the answer may be deleted, the submission may be closed meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $request): void {
+            $answer = static::get_accessible_answer($access, $request);
             $access->require_submission_open_for_participants();
             (new wordcloud())->delete_answer($mootimeterpage, $answer);
         }, false);

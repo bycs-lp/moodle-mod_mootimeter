@@ -164,6 +164,32 @@ final class custom_completion_test extends \advanced_testcase {
     }
 
     /**
+     * Deleting a correct response inside a transaction takes the completion back once the answers changed for good:
+     * calculated before the commit, the cached answers of the old revision would still count.
+     */
+    public function test_delete_correct_response_in_transaction(): void {
+        $this->resetAfterTest();
+        $this->expectOutputRegex('/Recalculated the completion/');
+        $this->setup_activity(['completioncorrectpages' => 1]);
+        $ranking = new \mootimetertool_ranking\ranking();
+        $page = $this->create_page('ranking');
+        $ranking->update_settings($page, ['useCorrectOrder' => true]);
+        $ranking->replace_items($page, [['text' => 'A'], ['text' => 'B']]);
+        $this->setUser($this->student);
+        $ranking->submit_response($page, array_map('intval', array_keys($ranking->get_items($page))));
+        $this->setAdminUser();
+        $helper = new helper();
+        $helper->set_submission_open($page, false);
+        $this->runAdhocTasks(recalculate_completion::class);
+        $this->assertSame(COMPLETION_COMPLETE, $this->get_stored_state());
+
+        $response = $ranking->get_responses($page)[(int) $this->student->id];
+        $helper->transaction(fn() => $ranking->delete_response($page, $response));
+
+        $this->assertSame(COMPLETION_INCOMPLETE, $this->get_stored_state());
+    }
+
+    /**
      * A quiz page counts as correct with exactly the correct options. Polls and anonymous pages never count.
      */
     public function test_correct_pages(): void {
