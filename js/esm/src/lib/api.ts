@@ -89,7 +89,8 @@ const resourceEtags = new WeakMap<object, string>();
  * Whether the user is editing a field of the settings: entity tags of background reloads must not replace the one the
  * draft is based on, otherwise saving the draft would overwrite the change of somebody else without notice.
  *
- * @returns Whether an input field of the settings has the focus, buttons do not hold a draft.
+ * @returns Whether an input field of the settings or another draft field (data-mootimeter-editing on the field itself,
+ *          e.g. text settings on the page) has the focus, buttons do not hold a draft.
  */
 const isEditing = (): boolean => {
     const field = document.activeElement;

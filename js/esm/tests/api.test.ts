@@ -152,6 +152,23 @@ describe('request', () => {
         expect(getPageEtag(11)).toBe('"2"');
     });
 
+    it('keeps the entity tag a focused draft field is based on during reloads', async() => {
+        const fetch = jest.fn()
+            .mockReturnValueOnce(respond(200, {}, {ETag: '"1"'}))
+            .mockReturnValueOnce(respond(200, {}, {ETag: '"2"'}));
+        global.fetch = fetch;
+        const field = document.createElement('input');
+        field.setAttribute('data-mootimeter-editing', '');
+        document.body.append(field);
+
+        await get('mod_mootimeter', '/pages/12');
+        field.focus();
+        await get('mod_mootimeter', '/pages/12');
+        expect(getPageEtag(12)).toBe('"1"');
+        field.blur();
+        field.remove();
+    });
+
     it('does not send changes aborted while waiting for the earlier changes of the page', async() => {
         const fetch = jest.fn((url: string, init: RequestInit) => (init.signal?.aborted
             ? Promise.reject(new DOMException('Aborted', 'AbortError'))

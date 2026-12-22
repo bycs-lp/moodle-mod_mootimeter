@@ -330,21 +330,28 @@ type SettingProps<T> = {
     onSave: (value: T) => Promise<unknown>;
 };
 
-type TextSettingProps = SettingProps<string> & {
+type TextSettingProps = {
     value: string;
     placeholder?: string;
     label: string;
+    // Entity tag of the data the value belongs to, passed to onSave as it was when the editing started.
+    etag?: string;
+    onSave: (value: string, etag?: string) => Promise<unknown>;
 };
 
 /**
  * Text input that saves a setting when it loses the focus.
  *
+ * While the field has the focus it is an active draft: reloads keep the typed text and do not replace the entity tag the
+ * draft is based on (data-mootimeter-editing, see lib/api), so saving it is rejected if somebody else changed the page.
+ *
  * @param {TextSettingProps} props
  * @returns {React.JSX.Element}
  */
-export function TextSetting({value, placeholder, label, onSave}: TextSettingProps): React.JSX.Element {
+export function TextSetting({value, placeholder, label, etag, onSave}: TextSettingProps): React.JSX.Element {
     const [current, setCurrent] = useState(value);
     const focused = useRef(false);
+    const draftEtag = useRef(etag);
 
     useEffect(() => {
         if (!focused.current) {
@@ -357,7 +364,7 @@ export function TextSetting({value, placeholder, label, onSave}: TextSettingProp
         if (current === value) {
             return;
         }
-        onSave(current).catch(displayError);
+        onSave(current, draftEtag.current).catch(displayError);
     };
 
     return (
@@ -367,8 +374,10 @@ export function TextSetting({value, placeholder, label, onSave}: TextSettingProp
             aria-label={label}
             placeholder={placeholder}
             value={current}
+            data-mootimeter-editing
             onFocus={() => {
                 focused.current = true;
+                draftEtag.current = etag;
             }}
             onChange={(e) => setCurrent(e.target.value)}
             onBlur={store}

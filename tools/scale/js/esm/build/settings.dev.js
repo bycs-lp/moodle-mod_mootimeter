@@ -50,7 +50,7 @@ function Settings({ page, settingsVersion, refresh }) {
   const save = /* @__PURE__ */ __name((body) => patch(COMPONENT, `/pages/${page.id}`, body).then(refresh), "save");
   const items = data.statements.map(({ id, text }) => ({ id, text }));
   const etag = etagOf(data);
-  const saveStatements = /* @__PURE__ */ __name((changed) => put(COMPONENT, `/pages/${page.id}/statements`, { items: changed }, { ifMatch: etag }).then(refresh), "saveStatements");
+  const saveStatements = /* @__PURE__ */ __name((changed, draftEtag = etag) => put(COMPONENT, `/pages/${page.id}/statements`, { items: changed }, { ifMatch: draftEtag }).then(refresh), "saveStatements");
   const move = /* @__PURE__ */ __name((index, offset) => {
     const changed = [...items];
     [changed[index], changed[index + offset]] = [changed[index + offset], changed[index]];
@@ -124,7 +124,11 @@ function Settings({ page, settingsVersion, refresh }) {
           value: item.text,
           label: `${s.statement} ${index + 1}`,
           placeholder: s.statement_placeholder,
-          onSave: (text) => saveStatements(items.map((other, i) => i === index ? { ...other, text } : other))
+          etag,
+          onSave: (text, draftEtag) => saveStatements(
+            items.map((other, i) => i === index ? { ...other, text } : other),
+            draftEtag
+          )
         },
         void 0,
         false,
@@ -137,12 +141,12 @@ function Settings({ page, settingsVersion, refresh }) {
       ),
       index > 0 && /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-arrow-up", title: c.moveup, onClick: () => move(index, -1) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 108,
+        lineNumber: 112,
         columnNumber: 39
       }, this),
       index < items.length - 1 && /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-arrow-down", title: c.movedown, onClick: () => move(index, 1) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 110,
+        lineNumber: 114,
         columnNumber: 29
       }, this),
       items.length > 1 && /* @__PURE__ */ jsxDEV(
@@ -156,7 +160,7 @@ function Settings({ page, settingsVersion, refresh }) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-          lineNumber: 113,
+          lineNumber: 117,
           columnNumber: 29
         },
         this
@@ -172,12 +176,12 @@ function Settings({ page, settingsVersion, refresh }) {
     }, this),
     /* @__PURE__ */ jsxDEV(IconTextButton, { icon: "fa-plus", text: s.addstatement, onClick: addStatement, className: "mb-3" }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 119,
+      lineNumber: 123,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(AnonymousModeSetting, { page, onStored: refresh }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 121,
+      lineNumber: 125,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {

@@ -56,8 +56,8 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
     const items: Item[] = data.statements.map(({id, text}) => ({id, text}));
     // The list is replaced as a whole: the change is based on the loaded list and fails if the list is outdated.
     const etag = etagOf(data);
-    const saveStatements = (changed: Item[]) => put(COMPONENT, `/pages/${page.id}/statements`, {items: changed}, {ifMatch: etag})
-        .then(refresh);
+    const saveStatements = (changed: Item[], draftEtag = etag) =>
+        put(COMPONENT, `/pages/${page.id}/statements`, {items: changed}, {ifMatch: draftEtag}).then(refresh);
     const move = (index: number, offset: number) => {
         const changed = [...items];
         [changed[index], changed[index + offset]] = [changed[index + offset], changed[index]];
@@ -103,7 +103,11 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                             value={item.text}
                             label={`${s.statement} ${index + 1}`}
                             placeholder={s.statement_placeholder}
-                            onSave={(text) => saveStatements(items.map((other, i) => (i === index ? {...other, text} : other)))}
+                            etag={etag}
+                            onSave={(text, draftEtag) => saveStatements(
+                                items.map((other, i) => (i === index ? {...other, text} : other)),
+                                draftEtag,
+                            )}
                         />
                         {index > 0 && <TransparentButton icon="fa-arrow-up" title={c.moveup} onClick={() => move(index, -1)} />}
                         {index < items.length - 1 && (
