@@ -98,6 +98,45 @@ final class ranking_test extends route_testcase {
     }
 
     /**
+     * A moderator of one group can not delete a ranking that also ranks suggestions of another group.
+     */
+    public function test_delete_response_of_other_groups(): void {
+        global $DB;
+
+        $generator = $this->getDataGenerator();
+        $DB->set_field('course_modules', 'groupmode', SEPARATEGROUPS, ['id' => $this->mootimeter->cmid]);
+        \course_modinfo::purge_course_cache($this->course->id);
+        // Non-editing teachers do not access all groups, as moderators they only see their own groups.
+        $groupteacher = $generator->create_and_enrol($this->course, 'teacher');
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher']);
+        assign_capability('mod/mootimeter:moderator', CAP_ALLOW, $roleid, \core\context\course::instance($this->course->id));
+        $other = $generator->create_and_enrol($this->course, 'student');
+        $group1 = $generator->create_group(['courseid' => $this->course->id]);
+        $group2 = $generator->create_group(['courseid' => $this->course->id]);
+        foreach ([[$group1, $groupteacher], [$group1, $this->student], [$group2, $this->student], [$group2, $other]] as [$g, $u]) {
+            $generator->create_group_member(['groupid' => $g->id, 'userid' => $u->id]);
+        }
+
+        $this->setUser($this->teacher);
+        $this->api('PATCH', $this->path, ['source' => 'participants']);
+        $this->setUser($other);
+        $this->api('POST', $this->path . '/items', ['text' => 'Group two']);
+        $this->setUser($this->student);
+        $this->api('POST', $this->path . '/items', ['text' => 'Both groups']);
+        $this->setUser($this->teacher);
+        $this->api('PATCH', $this->path, ['phase' => 'rank']);
+        $this->setUser($this->student);
+        $ids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
+        $this->assertCount(2, $ids);
+        $created = $this->payload($this->api('POST', $this->path . '/responses', ['itemIds' => $ids]));
+
+        $this->setUser($groupteacher);
+        $this->assert_problem($this->api('DELETE', $this->path . '/responses/' . $created['id']), 403, 'nopermissions');
+        $this->setUser($this->teacher);
+        $this->assertSame(204, $this->api('DELETE', $this->path . '/responses/' . $created['id'])->getStatusCode());
+    }
+
+    /**
      * Moderators manage the statements, the results show the correct order to moderators.
      */
     public function test_items_and_results(): void {

@@ -315,7 +315,6 @@ class questions {
         $access = access::for_tool_page($mootimeterpage, 'qanda');
         $question = static::get_visible_question($access, $request);
         $changes = array_intersect_key(api_util::get_body($request), array_flip(['text', 'answered', 'hidden', 'pinned']));
-        static::require_author_or_moderator($access, $question);
         if (!$access->ismoderator) {
             if (array_diff(array_keys($changes), ['text'])) {
                 throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
@@ -324,6 +323,8 @@ class questions {
         $qanda = new qanda();
 
         $update = function () use ($DB, $access, $qanda, $mootimeterpage, $question, $changes): void {
+            // Checked under the lock, the submission may be closed meanwhile.
+            static::require_author_or_moderator($access, $question);
             // Votes for a changed question would support something else. Votes of all groups count, also the ones the
             // author does not see.
             if (!$access->ismoderator && $DB->record_exists('mootimetertool_qanda_votes', ['questionid' => $question->id])) {
@@ -381,9 +382,12 @@ class questions {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'qanda');
         $question = static::get_visible_question($access, $request);
-        static::require_author_or_moderator($access, $question);
 
-        (new qanda())->delete_question($mootimeterpage, $question);
+        // Checked under the lock, the submission may be closed meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $question): void {
+            static::require_author_or_moderator($access, $question);
+            (new qanda())->delete_question($mootimeterpage, $question);
+        }, false);
 
         return api_util::no_content($response);
     }

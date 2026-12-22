@@ -79,6 +79,12 @@ export const PAGE_CHANGED_EVENT = 'mod_mootimeter:pagechanged';
 // The last change of each page, changes of a page are sent one after the other so each carries the newest entity tag.
 const pageWrites = new Map<number, Promise<unknown>>();
 
+// Number of completed changes of each page: a reload started before a change must not restore the older entity tag.
+const completedWrites = new Map<number, number>();
+
+// The entity tag of each loaded resource of a page, drafts based on a resource send it with their change.
+const resourceEtags = new WeakMap<object, string>();
+
 /**
  * Whether the user is editing a field of the settings: entity tags of background reloads must not replace the one the
  * draft is based on, otherwise saving the draft would overwrite the change of somebody else without notice.
@@ -115,6 +121,17 @@ export const forgetPageEtag = (pageId: number): void => {
  * @returns The entity tag, undefined if the page has not been loaded yet.
  */
 export const getPageEtag = (pageId: number): string | undefined => pageEtags.get(pageId);
+
+/**
+ * Get the entity tag of the page a loaded resource belongs to, as sent together with the resource.
+ *
+ * A draft that replaces data of the resource as a whole sends it with its change, so the change is rejected if the
+ * resource is outdated, also after another change of this user.
+ *
+ * @param resource A resource as returned by {@link get}.
+ * @returns The entity tag, undefined for resources not belonging to a page.
+ */
+export const etagOf = (resource: object): string | undefined => resourceEtags.get(resource);
 
 /**
  * Send a request to the REST API.
@@ -157,16 +174,35 @@ export function request<T>(
  * @param pageid
  * @param method
  * @param response
+ * @param writes Number of completed changes of the page when the request was sent.
  */
-function trackEtag(pageid: number, method: Method, response: Response): void {
+function trackEtag(pageid: number, method: Method, response: Response, writes: number): void {
     const etag = response.headers.get('ETag');
-    if (etag && (method !== 'GET' || !isEditing() || conflicted.has(pageid))) {
+    if (method !== 'GET') {
+        completedWrites.set(pageid, writes + 1);
+    }
+    // A reload sent before a change completed carries an older entity tag than the change.
+    const outdated = method === 'GET' && (completedWrites.get(pageid) ?? 0) !== writes;
+    if (etag && !outdated && (method !== 'GET' || !isEditing() || conflicted.has(pageid))) {
         pageEtags.set(pageid, etag);
         conflicted.delete(pageid);
     }
     if (response.status === 412) {
         conflicted.add(pageid);
         document.dispatchEvent(new CustomEvent(PAGE_CHANGED_EVENT, {detail: pageid}));
+    }
+}
+
+/**
+ * Remember the entity tag a resource has been sent with, see {@link etagOf}.
+ *
+ * @param data The resource.
+ * @param response The response carrying the resource.
+ */
+function rememberEtag(data: unknown, response: Response): void {
+    const etag = response.headers.get('ETag');
+    if (etag && data && typeof data === 'object') {
+        resourceEtags.set(data, etag);
     }
 }
 
@@ -188,6 +224,7 @@ async function send<T>(
     options: RequestOptions,
 ): Promise<T> {
     const pageid = pageIdOf(path);
+    const writes = completedWrites.get(pageid) ?? 0;
     const pending = new Pending(`${component}:${method} ${path}`);
     const controller = new AbortController();
     const abort = () => controller.abort();
@@ -205,9 +242,9 @@ async function send<T>(
         if (method !== 'GET') {
             headers['X-Moodle-Sesskey'] = config.sesskey;
         }
-        const etag = options.ifMatch ?? pageEtags.get(pageid);
-        if (method !== 'GET' && etag) {
-            headers['If-Match'] = etag;
+        const ifmatch = options.ifMatch ?? pageEtags.get(pageid);
+        if (method !== 'GET' && ifmatch) {
+            headers['If-Match'] = ifmatch;
         }
         let response: Response;
         let text: string;
@@ -229,7 +266,7 @@ async function send<T>(
             throw new ApiError(STATUS_NO_RESPONSE, {code: 'networkerror'}, String((error as Error)?.message ?? error));
         }
         if (pageid) {
-            trackEtag(pageid, method, response);
+            trackEtag(pageid, method, response, writes);
         }
         if (response.status === 204) {
             return undefined as T;
@@ -243,6 +280,7 @@ async function send<T>(
         if (!response.ok) {
             throw new ApiError(response.status, data as Record<string, unknown> | null, response.statusText);
         }
+        rememberEtag(data, response);
         return data as T;
     } finally {
         window.clearTimeout(timer);

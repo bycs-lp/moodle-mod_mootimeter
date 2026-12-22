@@ -10,7 +10,7 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import { useState } from "react";
-import { ApiError, getPageEtag, post, put } from "@moodle/lms/mod_mootimeter/lib/api";
+import { ApiError, post, put } from "@moodle/lms/mod_mootimeter/lib/api";
 import { useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { addToast, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import Sortable from "./sortable";
@@ -93,11 +93,10 @@ function AddItemModal({ pageId, onChanged, close }) {
   }, this);
 }
 __name(AddItemModal, "AddItemModal");
-function CorrectOrderModal({ pageId, items, onChanged, close }) {
+function CorrectOrderModal({ pageId, items, etag, onChanged, close }) {
   const s = useStrings(COMPONENT, ["correctorder_undefined", "savecorrectorder"]);
   const c = useStrings("core", ["cancel"]);
   const [order, setOrder] = useState(items);
-  const [etag] = useState(() => getPageEtag(pageId));
   const save = /* @__PURE__ */ __name(async () => {
     try {
       await put(COMPONENT, `/pages/${pageId}/items`, { items: order.map(({ id, text }) => ({ id, text })) }, { ifMatch: etag });

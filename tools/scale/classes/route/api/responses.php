@@ -242,9 +242,14 @@ class responses {
         \stdClass $mootimeterpage,
     ): ResponseInterface {
         api_util::require_sesskey($request);
-        $access = access::for_tool_page($mootimeterpage, 'scale')->require_submission_open_for_participants();
+        $access = access::for_tool_page($mootimeterpage, 'scale');
+        $answer = static::get_accessible_response($access, $request);
 
-        (new scale())->delete_response($mootimeterpage, static::get_accessible_response($access, $request));
+        // The state is checked under the lock, the submission may be closed meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $answer): void {
+            $access->require_submission_open_for_participants();
+            (new scale())->delete_response($mootimeterpage, $answer);
+        }, false);
 
         return api_util::no_content($response);
     }

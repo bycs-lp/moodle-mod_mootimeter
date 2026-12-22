@@ -23,7 +23,7 @@
  */
 
 import React from 'react';
-import {getPageEtag, patch, put} from '@moodle/lms/mod_mootimeter/lib/api';
+import {etagOf, patch, put} from '@moodle/lms/mod_mootimeter/lib/api';
 import {
     AnonymousModeSetting, CheckboxSetting, IconTextButton, Loading, Notification, NumberSetting, TextSetting, TransparentButton,
 } from '@moodle/lms/mod_mootimeter/lib/components';
@@ -54,8 +54,8 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
 
     const save = (body: Record<string, unknown>) => patch(COMPONENT, `/pages/${page.id}`, body).then(refresh);
     const items: Item[] = data.statements.map(({id, text}) => ({id, text}));
-    // The list is replaced as a whole: a change based on this state must fail once an earlier change was saved.
-    const etag = getPageEtag(page.id);
+    // The list is replaced as a whole: the change is based on the loaded list and fails if the list is outdated.
+    const etag = etagOf(data);
     const saveStatements = (changed: Item[]) => put(COMPONENT, `/pages/${page.id}/statements`, {items: changed}, {ifMatch: etag})
         .then(refresh);
     const move = (index: number, offset: number) => {

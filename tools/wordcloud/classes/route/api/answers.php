@@ -316,9 +316,14 @@ class answers {
         \stdClass $mootimeterpage,
     ): ResponseInterface {
         api_util::require_sesskey($request);
-        $access = access::for_tool_page($mootimeterpage, 'wordcloud')->require_submission_open_for_participants();
+        $access = access::for_tool_page($mootimeterpage, 'wordcloud');
+        $answer = static::get_accessible_answer($access, $request);
 
-        (new wordcloud())->delete_answer($mootimeterpage, static::get_accessible_answer($access, $request));
+        // The state is checked under the lock, the submission may be closed meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $answer): void {
+            $access->require_submission_open_for_participants();
+            (new wordcloud())->delete_answer($mootimeterpage, $answer);
+        }, false);
 
         return api_util::no_content($response);
     }

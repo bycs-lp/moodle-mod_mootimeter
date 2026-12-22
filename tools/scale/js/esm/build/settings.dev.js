@@ -9,7 +9,7 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
  * @author     Dr. Peter Mayer
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-import { getPageEtag, patch, put } from "@moodle/lms/mod_mootimeter/lib/api";
+import { etagOf, patch, put } from "@moodle/lms/mod_mootimeter/lib/api";
 import {
   AnonymousModeSetting,
   CheckboxSetting,
@@ -49,7 +49,7 @@ function Settings({ page, settingsVersion, refresh }) {
   }
   const save = /* @__PURE__ */ __name((body) => patch(COMPONENT, `/pages/${page.id}`, body).then(refresh), "save");
   const items = data.statements.map(({ id, text }) => ({ id, text }));
-  const etag = getPageEtag(page.id);
+  const etag = etagOf(data);
   const saveStatements = /* @__PURE__ */ __name((changed) => put(COMPONENT, `/pages/${page.id}/statements`, { items: changed }, { ifMatch: etag }).then(refresh), "saveStatements");
   const move = /* @__PURE__ */ __name((index, offset) => {
     const changed = [...items];

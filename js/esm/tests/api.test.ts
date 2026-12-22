@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {ApiError, get, getPageEtag, patch, put, remove, request, STATUS_NO_RESPONSE} from '../src/lib/api';
+import {ApiError, etagOf, get, getPageEtag, patch, put, remove, request, STATUS_NO_RESPONSE} from '../src/lib/api';
 
 jest.mock('@moodle/lms/core/config', () => ({
     __esModule: true,
@@ -123,13 +123,33 @@ describe('request', () => {
             .mockReturnValueOnce(respond(412, {detail: 'Changed', code: 'pagechanged'}));
         global.fetch = fetch;
 
-        await get('mootimetertool_scale', '/pages/9');
-        const draft = getPageEtag(9);
+        const data = await get<object>('mootimetertool_scale', '/pages/9');
+        const draft = etagOf(data);
         await put('mootimetertool_scale', '/pages/9/statements', {items: []}, {ifMatch: draft});
         await put('mootimetertool_scale', '/pages/9/statements', {items: []}, {ifMatch: draft}).catch(() => null);
 
         expect(fetch.mock.calls[2][1].headers['If-Match']).toBe('"1"');
         expect(getPageEtag(9)).toBe('"2"');
+    });
+
+    it('keeps the entity tag of a change when an older reload arrives later', async() => {
+        let releaseget: () => void = () => undefined;
+        const fetch = jest.fn((url: string, init: RequestInit) => {
+            if (init.method === 'GET') {
+                return new Promise<Response>((resolve) => {
+                    releaseget = () => resolve(respond(200, {}, {ETag: '"1"'}) as unknown as Response);
+                });
+            }
+            return respond(204, null, {ETag: '"2"'});
+        });
+        global.fetch = fetch as unknown as typeof global.fetch;
+
+        const reload = get('mod_mootimeter', '/pages/11');
+        await remove('mod_mootimeter', '/pages/11/options/1');
+        releaseget();
+        await reload;
+
+        expect(getPageEtag(11)).toBe('"2"');
     });
 
     it('does not send changes aborted while waiting for the earlier changes of the page', async() => {

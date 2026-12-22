@@ -23,7 +23,7 @@
  */
 
 import React from 'react';
-import {patch, remove} from '@moodle/lms/mod_mootimeter/lib/api';
+import {etagOf, patch, remove} from '@moodle/lms/mod_mootimeter/lib/api';
 import {Notification, TextSetting, TransparentButton} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {confirmDelete, displayError, showReactModal} from '@moodle/lms/mod_mootimeter/lib/moodle';
@@ -52,7 +52,8 @@ export function ManageActions({page, data, refresh}: ManageProps): React.JSX.Ele
         showReactModal(s.additem, AddItemModal, {pageId: page.id, onChanged: refresh}).catch(displayError);
     };
     const order = () => {
-        const props = {pageId: page.id, items: data.items, onChanged: refresh};
+        // The order is a draft of the loaded statements, it is rejected if they are outdated.
+        const props = {pageId: page.id, items: data.items, etag: etagOf(data), onChanged: refresh};
         showReactModal(s.definecorrectorder, CorrectOrderModal, props, true).catch(displayError);
     };
     return (

@@ -246,9 +246,27 @@ class responses {
         \stdClass $mootimeterpage,
     ): ResponseInterface {
         api_util::require_sesskey($request);
-        $access = access::for_tool_page($mootimeterpage, 'ranking')->require_submission_open_for_participants();
+        $access = access::for_tool_page($mootimeterpage, 'ranking');
+        $ranking = new ranking();
+        $userid = static::get_accessible_response($access, $request)['userid'];
 
-        (new ranking())->delete_response($mootimeterpage, static::get_accessible_response($access, $request));
+        // Checked under the lock: the submission may be closed and statements may be added meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $ranking, $mootimeterpage, $userid): void {
+            $access->require_submission_open_for_participants();
+            $stored = $ranking->get_responses($mootimeterpage)[$userid] ?? null;
+            if (!$stored) {
+                return;
+            }
+            // The ranking is deleted as a whole, also the votes for suggestions of groups the user can not see.
+            if (array_diff($stored['itemids'], array_keys($ranking->get_visible_items($mootimeterpage, $access)))) {
+                throw new \mod_mootimeter\exception\forbidden_exception(
+                    'nopermissions',
+                    'error',
+                    get_capability_string('moodle/site:accessallgroups')
+                );
+            }
+            $ranking->delete_response($mootimeterpage, $stored);
+        }, false);
 
         return api_util::no_content($response);
     }

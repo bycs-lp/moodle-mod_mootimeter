@@ -33,6 +33,8 @@ const pageEtags = /* @__PURE__ */ new Map();
 const conflicted = /* @__PURE__ */ new Set();
 const PAGE_CHANGED_EVENT = "mod_mootimeter:pagechanged";
 const pageWrites = /* @__PURE__ */ new Map();
+const completedWrites = /* @__PURE__ */ new Map();
+const resourceEtags = /* @__PURE__ */ new WeakMap();
 const isEditing = /* @__PURE__ */ __name(() => {
   const field = document.activeElement;
   const input = field?.matches('input, textarea, select, [contenteditable="true"]');
@@ -43,6 +45,7 @@ const forgetPageEtag = /* @__PURE__ */ __name((pageId) => {
   pageEtags.delete(pageId);
 }, "forgetPageEtag");
 const getPageEtag = /* @__PURE__ */ __name((pageId) => pageEtags.get(pageId), "getPageEtag");
+const etagOf = /* @__PURE__ */ __name((resource) => resourceEtags.get(resource), "etagOf");
 function request(method, component, path, body, options = {}) {
   const pageid = pageIdOf(path);
   if (method === "GET" || !pageid) {
@@ -54,9 +57,13 @@ function request(method, component, path, body, options = {}) {
   return result;
 }
 __name(request, "request");
-function trackEtag(pageid, method, response) {
+function trackEtag(pageid, method, response, writes) {
   const etag = response.headers.get("ETag");
-  if (etag && (method !== "GET" || !isEditing() || conflicted.has(pageid))) {
+  if (method !== "GET") {
+    completedWrites.set(pageid, writes + 1);
+  }
+  const outdated = method === "GET" && (completedWrites.get(pageid) ?? 0) !== writes;
+  if (etag && !outdated && (method !== "GET" || !isEditing() || conflicted.has(pageid))) {
     pageEtags.set(pageid, etag);
     conflicted.delete(pageid);
   }
@@ -66,8 +73,16 @@ function trackEtag(pageid, method, response) {
   }
 }
 __name(trackEtag, "trackEtag");
+function rememberEtag(data, response) {
+  const etag = response.headers.get("ETag");
+  if (etag && data && typeof data === "object") {
+    resourceEtags.set(data, etag);
+  }
+}
+__name(rememberEtag, "rememberEtag");
 async function send(method, component, path, body, options) {
   const pageid = pageIdOf(path);
+  const writes = completedWrites.get(pageid) ?? 0;
   const pending = new Pending(`${component}:${method} ${path}`);
   const controller = new AbortController();
   const abort = /* @__PURE__ */ __name(() => controller.abort(), "abort");
@@ -84,9 +99,9 @@ async function send(method, component, path, body, options) {
     if (method !== "GET") {
       headers["X-Moodle-Sesskey"] = config.sesskey;
     }
-    const etag = options.ifMatch ?? pageEtags.get(pageid);
-    if (method !== "GET" && etag) {
-      headers["If-Match"] = etag;
+    const ifmatch = options.ifMatch ?? pageEtags.get(pageid);
+    if (method !== "GET" && ifmatch) {
+      headers["If-Match"] = ifmatch;
     }
     let response;
     let text;
@@ -106,7 +121,7 @@ async function send(method, component, path, body, options) {
       throw new ApiError(STATUS_NO_RESPONSE, { code: "networkerror" }, String(error?.message ?? error));
     }
     if (pageid) {
-      trackEtag(pageid, method, response);
+      trackEtag(pageid, method, response, writes);
     }
     if (response.status === 204) {
       return void 0;
@@ -119,6 +134,7 @@ async function send(method, component, path, body, options) {
     if (!response.ok) {
       throw new ApiError(response.status, data, response.statusText);
     }
+    rememberEtag(data, response);
     return data;
   } finally {
     window.clearTimeout(timer);
@@ -149,6 +165,7 @@ export {
   PAGE_CHANGED_EVENT,
   REQUEST_TIMEOUT,
   STATUS_NO_RESPONSE,
+  etagOf,
   forgetPageEtag,
   get,
   getAll,
