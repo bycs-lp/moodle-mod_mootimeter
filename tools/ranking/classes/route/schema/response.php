@@ -45,6 +45,7 @@ class response extends schema_object implements referenced_object {
             ]), 'Places or votes by statement.'),
             'correctCount' => new field(param::INT, 'Statements on the correct place, null without correct order.'),
             'createdAt' => new field(param::RAW, 'Time of the submission, null in the anonymous mode.', format: 'date-time'),
+            'createdAtText' => new field(param::TEXT, 'The time formatted for the current user, null in the anonymous mode.'),
         ]);
     }
 }

@@ -205,6 +205,16 @@ final class api_util {
     }
 
     /**
+     * Format a time with the language and the time zone of the current user, like the rest of Moodle shows times.
+     *
+     * @param int $timestamp
+     * @return string
+     */
+    public static function format_userdate(int $timestamp): string {
+        return userdate($timestamp, get_string('strftimedatetimeshortaccurate', 'core_langconfig'));
+    }
+
+    /**
      * Format a timestamp as ISO 8601 date and time in the timezone of the current user.
      *
      * @param int $timestamp

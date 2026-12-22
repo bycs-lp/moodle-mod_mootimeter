@@ -11,11 +11,11 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  * @author     Dr. Peter Mayer
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { Component, useEffect, useRef, useState } from "react";
 import { Pagination } from "@moodlehq/design-system";
 import { patch } from "./api";
 import { useStrings } from "./hooks";
-import { confirmDelete, displayError, formatUserDates, notifyFilterContentUpdated } from "./moodle";
+import { confirmDelete, displayError, notifyFilterContentUpdated } from "./moodle";
 function IconButton({ icon, title, onClick, active = false, disabled = false }) {
   return /* @__PURE__ */ jsxDEV(
     "button",
@@ -27,7 +27,7 @@ function IconButton({ icon, title, onClick, active = false, disabled = false }) 
       "aria-pressed": active,
       disabled,
       onClick,
-      children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${icon} fa-light`, "aria-hidden": "true" }, void 0, false, {
+      children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${icon}`, "aria-hidden": "true" }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
         lineNumber: 59,
         columnNumber: 13
@@ -53,7 +53,7 @@ function TransparentButton({ icon, title, onClick, className = "" }) {
       title,
       "aria-label": title,
       onClick,
-      children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${icon} fa-light`, "aria-hidden": "true" }, void 0, false, {
+      children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${icon}`, "aria-hidden": "true" }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
         lineNumber: 87,
         columnNumber: 13
@@ -70,25 +70,136 @@ function TransparentButton({ icon, title, onClick, className = "" }) {
   );
 }
 __name(TransparentButton, "TransparentButton");
-function Notification({ type, text, icon = "", iconclass = "" }) {
-  return /* @__PURE__ */ jsxDEV("div", { className: `mootimeter-colcontent-preview-notification notification-${type}`, role: "status", children: [
-    /* @__PURE__ */ jsxDEV("span", { className: iconclass, children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${icon} fa-light`, "aria-hidden": "true" }, void 0, false, {
+function IconTextButton({ icon, text, onClick, className = "" }) {
+  return /* @__PURE__ */ jsxDEV("button", { type: "button", className: `button-icon-with-text mootimeter-btn-reset ${className}`, onClick, children: [
+    /* @__PURE__ */ jsxDEV("span", { className: "mootimeter-btn-icon-only-transparent", "aria-hidden": "true", children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${icon}` }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 108,
-      columnNumber: 41
+      lineNumber: 109,
+      columnNumber: 17
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
       lineNumber: 108,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV("p", { children: text }, void 0, false, {
+    /* @__PURE__ */ jsxDEV("span", { children: text }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 109,
+      lineNumber: 111,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
     lineNumber: 107,
+    columnNumber: 9
+  }, this);
+}
+__name(IconTextButton, "IconTextButton");
+function SubmitButton({ label, busy, disabled = false, className = "mootimeter-btn mootimeter-btn-full", onClick }) {
+  return /* @__PURE__ */ jsxDEV(
+    "button",
+    {
+      type: onClick ? "button" : "submit",
+      className,
+      disabled: busy || disabled,
+      "aria-busy": busy,
+      onClick,
+      children: [
+        busy && /* @__PURE__ */ jsxDEV("span", { className: "spinner-border spinner-border-sm me-2", "aria-hidden": "true" }, void 0, false, {
+          fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+          lineNumber: 142,
+          columnNumber: 22
+        }, this),
+        label
+      ]
+    },
+    void 0,
+    true,
+    {
+      fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+      lineNumber: 135,
+      columnNumber: 9
+    },
+    this
+  );
+}
+__name(SubmitButton, "SubmitButton");
+class ErrorBoundary extends Component {
+  static {
+    __name(this, "ErrorBoundary");
+  }
+  state = { error: null, resetKey: this.props.resetKey };
+  /**
+   * Remember the error to show the fallback.
+   *
+   * @param {Error} error
+   * @returns {Partial<ErrorBoundaryState>}
+   */
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  /**
+   * Show the view again once the user switched to another page or view.
+   *
+   * @param {ErrorBoundaryProps} props
+   * @param {ErrorBoundaryState} state
+   * @returns {Partial<ErrorBoundaryState>|null}
+   */
+  static getDerivedStateFromProps(props, state) {
+    return props.resetKey === state.resetKey ? null : { error: null, resetKey: props.resetKey };
+  }
+  /**
+   * Report the error.
+   *
+   * @param {Error} error
+   * @param {ErrorInfo} info
+   */
+  componentDidCatch(error, info) {
+    displayError(Object.assign(error, { backtrace: info.componentStack }));
+  }
+  /**
+   * Render the view or, after an error, a notice.
+   *
+   * @returns {ReactNode}
+   */
+  render() {
+    return this.state.error ? /* @__PURE__ */ jsxDEV(ViewFailed, {}, void 0, false, {
+      fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+      lineNumber: 202,
+      columnNumber: 35
+    }, this) : this.props.children;
+  }
+}
+function ViewFailed() {
+  const s = useStrings("mod_mootimeter", ["viewfailed"]);
+  return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-colcontent-preview mootimeter-width-s", role: "alert", children: /* @__PURE__ */ jsxDEV("p", { children: s.viewfailed }, void 0, false, {
+    fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+    lineNumber: 215,
+    columnNumber: 13
+  }, this) }, void 0, false, {
+    fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+    lineNumber: 214,
+    columnNumber: 9
+  }, this);
+}
+__name(ViewFailed, "ViewFailed");
+function Notification({ type, text, icon = "", iconclass = "" }) {
+  return /* @__PURE__ */ jsxDEV("div", { className: `mootimeter-colcontent-preview-notification notification-${type}`, role: "status", children: [
+    /* @__PURE__ */ jsxDEV("span", { className: iconclass, children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${icon}`, "aria-hidden": "true" }, void 0, false, {
+      fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+      lineNumber: 236,
+      columnNumber: 41
+    }, this) }, void 0, false, {
+      fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+      lineNumber: 236,
+      columnNumber: 13
+    }, this),
+    /* @__PURE__ */ jsxDEV("p", { children: text }, void 0, false, {
+      fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+      lineNumber: 237,
+      columnNumber: 13
+    }, this)
+  ] }, void 0, true, {
+    fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
+    lineNumber: 235,
     columnNumber: 9
   }, this);
 }
@@ -105,11 +216,11 @@ function QuestionHeader({ page, children, actions }) {
   const s = useStrings("mod_mootimeter", ["submissionclosed"]);
   const pill = /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-pill", children: /* @__PURE__ */ jsxDEV("span", { children: page.toolName }, void 0, false, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 149,
+    lineNumber: 277,
     columnNumber: 51
   }, this) }, void 0, false, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 149,
+    lineNumber: 277,
     columnNumber: 18
   }, this);
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-colcontent-preview-header filter_mathjaxloader_equation", children: [
@@ -118,23 +229,23 @@ function QuestionHeader({ page, children, actions }) {
       actions
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 152,
+      lineNumber: 280,
       columnNumber: 24
     }, this) : pill,
     /* @__PURE__ */ jsxDEV(FormattedHtml, { tag: "h4", html: page.questionHtml }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 153,
+      lineNumber: 281,
       columnNumber: 13
     }, this),
     !page.submissionOpen && /* @__PURE__ */ jsxDEV(Notification, { type: "info", icon: "fa-lock", text: s.submissionclosed }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 154,
+      lineNumber: 282,
       columnNumber: 38
     }, this),
     children
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 151,
+    lineNumber: 279,
     columnNumber: 9
   }, this);
 }
@@ -157,32 +268,32 @@ function Choice({ type, checked, label, onChange, name, disabled = false, wrappe
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-        lineNumber: 184,
+        lineNumber: 312,
         columnNumber: 17
       },
       this
     ),
-    /* @__PURE__ */ jsxDEV("span", { className: `${iconprefix}-icon-wrapper`, children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa fa-check fa-light ${iconprefix}-icon`, "aria-hidden": "true" }, void 0, false, {
+    /* @__PURE__ */ jsxDEV("span", { className: `${iconprefix}-icon-wrapper`, children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa fa-check ${iconprefix}-icon`, "aria-hidden": "true" }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 193,
+      lineNumber: 321,
       columnNumber: 21
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 192,
+      lineNumber: 320,
       columnNumber: 17
     }, this),
     /* @__PURE__ */ jsxDEV("span", { children: label }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 195,
+      lineNumber: 323,
       columnNumber: 17
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 183,
+    lineNumber: 311,
     columnNumber: 13
   }, this) }, void 0, false, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 182,
+    lineNumber: 310,
     columnNumber: 9
   }, this);
 }
@@ -221,7 +332,7 @@ function TextSetting({ value, placeholder, label, onSave }) {
     false,
     {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 236,
+      lineNumber: 364,
       columnNumber: 9
     },
     this
@@ -256,7 +367,7 @@ function NumberSetting({ value, label, min = 0, onSave }) {
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 282,
+          lineNumber: 410,
           columnNumber: 21
         },
         this
@@ -270,9 +381,9 @@ function NumberSetting({ value, label, min = 0, onSave }) {
           tabIndex: -1,
           onMouseDown: (e) => e.preventDefault(),
           onClick: () => store(Number(current) + 1),
-          children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-sort-up fa-light", "aria-hidden": "true" }, void 0, false, {
+          children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-sort-up", "aria-hidden": "true" }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 299,
+            lineNumber: 427,
             columnNumber: 25
           }, this)
         },
@@ -280,7 +391,7 @@ function NumberSetting({ value, label, min = 0, onSave }) {
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 291,
+          lineNumber: 419,
           columnNumber: 21
         },
         this
@@ -294,9 +405,9 @@ function NumberSetting({ value, label, min = 0, onSave }) {
           tabIndex: -1,
           onMouseDown: (e) => e.preventDefault(),
           onClick: () => store(Number(current) - 1),
-          children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-sort-down fa-light", "aria-hidden": "true" }, void 0, false, {
+          children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-sort-down", "aria-hidden": "true" }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 309,
+            lineNumber: 437,
             columnNumber: 25
           }, this)
         },
@@ -304,24 +415,24 @@ function NumberSetting({ value, label, min = 0, onSave }) {
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 301,
+          lineNumber: 429,
           columnNumber: 21
         },
         this
       )
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 281,
+      lineNumber: 409,
       columnNumber: 17
     }, this),
     label
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 280,
+    lineNumber: 408,
     columnNumber: 13
   }, this) }, void 0, false, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 279,
+    lineNumber: 407,
     columnNumber: 9
   }, this);
 }
@@ -338,7 +449,7 @@ function CheckboxSetting({ value, label, disabled = false, onSave }) {
   }, "change");
   return /* @__PURE__ */ jsxDEV(Choice, { type: "checkbox", checked: current, label, disabled, onChange: change }, void 0, false, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 343,
+    lineNumber: 471,
     columnNumber: 12
   }, this);
 }
@@ -357,7 +468,7 @@ function AnonymousModeSetting({ page, onStored }) {
     false,
     {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 360,
+      lineNumber: 488,
       columnNumber: 9
     },
     this
@@ -367,7 +478,7 @@ __name(AnonymousModeSetting, "AnonymousModeSetting");
 function Divider() {
   return /* @__PURE__ */ jsxDEV("hr", { className: "divider" }, void 0, false, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 375,
+    lineNumber: 503,
     columnNumber: 12
   }, this);
 }
@@ -377,37 +488,22 @@ function Loading() {
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-render-loading", role: "status", children: [
     /* @__PURE__ */ jsxDEV("span", { className: "spinner-border spinner-border-sm", "aria-hidden": "true" }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 387,
+      lineNumber: 515,
       columnNumber: 13
     }, this),
     " ",
     s.loading
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 386,
+    lineNumber: 514,
     columnNumber: 9
   }, this);
 }
 __name(Loading, "Loading");
-function useRowTimes(rows) {
-  const [times, setTimes] = useState({});
-  const key = rows.map((row) => `${row.id}:${row.createdAt}`).join(",");
-  useEffect(() => {
-    let active = true;
-    const dated = rows.filter((row) => row.createdAt !== null);
-    formatUserDates(dated.map((row) => Math.floor(Date.parse(row.createdAt) / 1e3))).then((formatted) => active && setTimes(Object.fromEntries(dated.map((row, index) => [row.id, formatted[index]])))).catch(displayError);
-    return () => {
-      active = false;
-    };
-  }, [key]);
-  return times;
-}
-__name(useRowTimes, "useRowTimes");
 function OverviewTable(props) {
   const { rows, offset, totalPages, currentPage, onPageChange, renderAnswer, onDelete, deleteTitle, deleteQuestion } = props;
   const s = useStrings("core", ["name", "answer", "date", "time", "options", "delete", "nothingtodisplay", "previous", "next"]);
   const m = useStrings("mod_mootimeter", ["show_answer_overview"]);
-  const times = useRowTimes(rows);
   const remove = /* @__PURE__ */ __name(async (row) => {
     if (await confirmDelete(deleteTitle, deleteQuestion)) {
       onDelete(row).catch(displayError);
@@ -417,23 +513,23 @@ function OverviewTable(props) {
     /* @__PURE__ */ jsxDEV("table", { className: "table", children: [
       /* @__PURE__ */ jsxDEV("caption", { className: "sr-only", children: m.show_answer_overview }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-        lineNumber: 458,
+        lineNumber: 561,
         columnNumber: 17
       }, this),
       /* @__PURE__ */ jsxDEV("thead", { children: /* @__PURE__ */ jsxDEV("tr", { children: [
         /* @__PURE__ */ jsxDEV("th", { scope: "col", children: "#" }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 461,
+          lineNumber: 564,
           columnNumber: 25
         }, this),
         /* @__PURE__ */ jsxDEV("th", { scope: "col", children: s.name }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 462,
+          lineNumber: 565,
           columnNumber: 25
         }, this),
         /* @__PURE__ */ jsxDEV("th", { scope: "col", children: s.answer }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 463,
+          lineNumber: 566,
           columnNumber: 25
         }, this),
         /* @__PURE__ */ jsxDEV("th", { scope: "col", children: [
@@ -442,76 +538,76 @@ function OverviewTable(props) {
           s.time
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 464,
+          lineNumber: 567,
           columnNumber: 25
         }, this),
         /* @__PURE__ */ jsxDEV("th", { scope: "col", children: s.options }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 465,
+          lineNumber: 568,
           columnNumber: 25
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-        lineNumber: 460,
+        lineNumber: 563,
         columnNumber: 21
       }, this) }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-        lineNumber: 459,
+        lineNumber: 562,
         columnNumber: 17
       }, this),
       /* @__PURE__ */ jsxDEV("tbody", { children: [
         !rows.length && /* @__PURE__ */ jsxDEV("tr", { children: /* @__PURE__ */ jsxDEV("td", { colSpan: 5, children: s.nothingtodisplay }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 471,
+          lineNumber: 574,
           columnNumber: 29
         }, this) }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 470,
+          lineNumber: 573,
           columnNumber: 25
         }, this),
         rows.map((row, index) => /* @__PURE__ */ jsxDEV("tr", { children: [
           /* @__PURE__ */ jsxDEV("td", { children: offset + index + 1 }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 476,
+            lineNumber: 579,
             columnNumber: 29
           }, this),
           /* @__PURE__ */ jsxDEV("td", { children: row.fullName }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 477,
+            lineNumber: 580,
             columnNumber: 29
           }, this),
           /* @__PURE__ */ jsxDEV("td", { children: renderAnswer(row) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 478,
+            lineNumber: 581,
             columnNumber: 29
           }, this),
-          /* @__PURE__ */ jsxDEV("td", { children: times[row.id] ?? "" }, void 0, false, {
+          /* @__PURE__ */ jsxDEV("td", { children: row.createdAtText ?? "" }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 479,
+            lineNumber: 582,
             columnNumber: 29
           }, this),
           /* @__PURE__ */ jsxDEV("td", { children: /* @__PURE__ */ jsxDEV(IconButton, { icon: "fa-trash", title: s.delete, onClick: () => remove(row) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 481,
+            lineNumber: 584,
             columnNumber: 33
           }, this) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-            lineNumber: 480,
+            lineNumber: 583,
             columnNumber: 29
           }, this)
         ] }, row.id, true, {
           fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-          lineNumber: 475,
+          lineNumber: 578,
           columnNumber: 25
         }, this))
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-        lineNumber: 468,
+        lineNumber: 571,
         columnNumber: 17
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-      lineNumber: 457,
+      lineNumber: 560,
       columnNumber: 13
     }, this),
     totalPages > 1 && /* @__PURE__ */ jsxDEV(
@@ -528,14 +624,14 @@ function OverviewTable(props) {
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-        lineNumber: 488,
+        lineNumber: 591,
         columnNumber: 17
       },
       this
     )
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/lib/components.tsx",
-    lineNumber: 456,
+    lineNumber: 559,
     columnNumber: 9
   }, this);
 }
@@ -545,13 +641,16 @@ export {
   CheckboxSetting,
   Choice,
   Divider,
+  ErrorBoundary,
   FormattedHtml,
   IconButton,
+  IconTextButton,
   Loading,
   Notification,
   NumberSetting,
   OverviewTable,
   QuestionHeader,
+  SubmitButton,
   TextSetting,
   TransparentButton
 };

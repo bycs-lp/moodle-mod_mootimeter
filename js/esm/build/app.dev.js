@@ -9,19 +9,20 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
  * @author     Dr. Peter Mayer
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getString } from "@moodle/lms/core/stringUtils";
 import AddPage from "./addpage";
 import ContentMenu from "./contentmenu";
-import { ApiError, get, getAll, patch, post } from "./lib/api";
-import { Loading } from "./lib/components";
-import { useStrings } from "./lib/hooks";
-import { addToast, displayError, enableEditMode } from "./lib/moodle";
+import { ApiError, forgetPageEtag, get, getAll, patch, post, STATUS_NO_RESPONSE } from "./lib/api";
+import { ErrorBoundary, Loading } from "./lib/components";
+import { preloadStrings, useStrings } from "./lib/hooks";
+import { addToast, displayError, EDIT_MODE_SET_EVENT, enableEditMode, preloadErrorHandling } from "./lib/moodle";
 import PageList from "./pagelist";
 import SettingsPanel from "./settingspanel";
 import StatusBar from "./statusbar";
 import ToolComponent from "./toolcomponent";
 const MIN_REFRESH_INTERVAL = 1e3;
+const MAX_BACKOFF_INTERVAL = 6e4;
 const updateUrl = /* @__PURE__ */ __name((pageid, view, fullscreen) => {
   const url = new URL(window.location.href);
   const params = {
@@ -45,40 +46,49 @@ const OFFSET_TOLERANCE = 500;
 const NO_PARTICIPATION = { available: false, groupId: 0, answered: 0, active: 0, enrolled: 0 };
 function useUpdates(cmId, pageId, groupId, refreshInterval) {
   const [updates, setUpdates] = useState(
-    { pageList: 0, settings: 0, answers: 0, serverTime: "", participation: NO_PARTICIPATION }
+    { pageList: 0, settings: 0, answers: 0, serverTime: "", participation: NO_PARTICIPATION, pageId: null }
   );
   const [serverOffset, setServerOffset] = useState(0);
   useEffect(() => {
     let active = true;
     let timer;
+    let failures = 0;
+    const controller = new AbortController();
     const interval = Math.max(MIN_REFRESH_INTERVAL, refreshInterval || 0);
     const poll = /* @__PURE__ */ __name(async () => {
       if (!document.hidden) {
         try {
           const latest = await get(
             "mod_mootimeter",
-            `/instances/${cmId}/updates?pageid=${pageId}&groupid=${groupId}`
+            `/instances/${cmId}/updates?pageid=${pageId}&groupid=${groupId}`,
+            { signal: controller.signal }
           );
+          failures = 0;
           if (active) {
-            setUpdates((old) => sameUpdates(old, latest) ? old : latest);
+            setUpdates((old) => old.pageId === pageId && sameUpdates(old, latest) ? old : { ...latest, pageId });
             const offset = Date.parse(latest.serverTime) - Date.now();
             setServerOffset((old) => Math.abs(old - offset) < OFFSET_TOLERANCE ? old : offset);
           }
         } catch (error) {
+          if (!active) {
+            return;
+          }
           if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
             active = false;
             displayError(error);
             return;
           }
+          failures++;
         }
       }
       if (active) {
-        timer = window.setTimeout(poll, interval);
+        timer = window.setTimeout(poll, Math.min(MAX_BACKOFF_INTERVAL, interval * 2 ** failures));
       }
     }, "poll");
     poll();
     return () => {
       active = false;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [cmId, pageId, groupId, refreshInterval]);
@@ -109,11 +119,13 @@ function usePage(pageId, version, onMissing) {
     let active = true;
     get("mod_mootimeter", `/pages/${pageId}`).then((result) => active && setPage(result)).catch((error) => {
       if (active) {
-        if (!(error instanceof ApiError && [403, 404].includes(error.status))) {
+        const status = error instanceof ApiError ? error.status : STATUS_NO_RESPONSE;
+        if (![403, 404].includes(status)) {
           displayError(error);
+          return;
         }
         setPage(null);
-        onMissing();
+        onMissing(status);
       }
     });
     return () => {
@@ -128,41 +140,42 @@ const settingsVisibility = /* @__PURE__ */ __name((canSettings, isEditing, setti
   show: canSettings && (isEditing || settingsOpen),
   toggle: canSettings && !isEditing && !fullscreen
 }), "settingsVisibility");
-function Content({ pages, tools, pageId, view, isModerator, locked, toolprops, onAddPage }) {
-  const s = useStrings("mod_mootimeter", ["please_select_a_page", "no_pages_header", "pagelocked"]);
+function Content(props) {
+  const { pages, tools, pageId, view, isModerator, locked, deleted, toolprops, onAddPage } = props;
+  const s = useStrings("mod_mootimeter", ["please_select_a_page", "no_pages_header", "pagelocked", "pagedeleted"]);
   if (!pages) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 242,
+      lineNumber: 269,
       columnNumber: 16
     }, this);
   }
   if (isModerator && (view === "addpage" || !pageId)) {
     return /* @__PURE__ */ jsxDEV(AddPage, { tools, onAdd: onAddPage }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 245,
+      lineNumber: 272,
       columnNumber: 16
     }, this);
   }
   if (!pageId || locked) {
     let message = pages.length ? s.please_select_a_page : s.no_pages_header;
     if (locked) {
-      message = s.pagelocked;
+      message = deleted ? s.pagedeleted : s.pagelocked;
     }
     return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-colcontent-preview mootimeter-width-s", children: /* @__PURE__ */ jsxDEV("h4", { children: message }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 254,
+      lineNumber: 281,
       columnNumber: 17
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 253,
+      lineNumber: 280,
       columnNumber: 13
     }, this);
   }
   if (!toolprops) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 259,
+      lineNumber: 286,
       columnNumber: 16
     }, this);
   }
@@ -173,10 +186,14 @@ function Content({ pages, tools, pageId, view, isModerator, locked, toolprops, o
   } else if (view === "overview" && isModerator && components.overview) {
     specifier = components.overview;
   }
-  return /* @__PURE__ */ jsxDEV(ToolComponent, { specifier, ...toolprops }, `${specifier}-${pageId}`, false, {
+  return /* @__PURE__ */ jsxDEV(ErrorBoundary, { resetKey: `${specifier}-${pageId}`, children: /* @__PURE__ */ jsxDEV(ToolComponent, { specifier, ...toolprops }, `${specifier}-${pageId}`, false, {
     fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-    lineNumber: 268,
-    columnNumber: 12
+    lineNumber: 297,
+    columnNumber: 13
+  }, this) }, void 0, false, {
+    fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
+    lineNumber: 296,
+    columnNumber: 9
   }, this);
 }
 __name(Content, "Content");
@@ -194,19 +211,19 @@ function SettingsToggle({ open, onToggle }) {
       "aria-controls": "mootimeter-col-settings",
       onClick: onToggle,
       children: [
-        /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-gear fa-light", "aria-hidden": "true" }, void 0, false, {
+        /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-gear", "aria-hidden": "true" }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-          lineNumber: 296,
+          lineNumber: 327,
           columnNumber: 13
         }, this),
         /* @__PURE__ */ jsxDEV("span", { className: "mootimeter-settings-toggle-label", children: s.settings }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-          lineNumber: 297,
+          lineNumber: 328,
           columnNumber: 13
         }, this),
-        /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${open ? "fa-angle-double-left" : "fa-angle-double-right"} fa-light`, "aria-hidden": "true" }, void 0, false, {
+        /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${open ? "fa-angle-double-left" : "fa-angle-double-right"}`, "aria-hidden": "true" }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-          lineNumber: 298,
+          lineNumber: 329,
           columnNumber: 13
         }, this)
       ]
@@ -215,7 +232,7 @@ function SettingsToggle({ open, onToggle }) {
     true,
     {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 287,
+      lineNumber: 318,
       columnNumber: 9
     },
     this
@@ -233,17 +250,49 @@ function App(props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [localVersion, setLocalVersion] = useState(0);
   const [pagesReload, setPagesReload] = useState(0);
+  const [deletedPageId, setDeletedPageId] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
+  const focusHeading = useRef(false);
+  const a = useStrings("mod_mootimeter", [
+    "announce_pagesadded",
+    "announce_resultspublished",
+    "announce_submissionclosed",
+    "announce_submissionopened"
+  ]);
   const refresh = useCallback(() => setLocalVersion((version) => version + 1), []);
+  const reloadPages = useCallback(() => setPagesReload((count) => count + 1), []);
+  useEffect(() => {
+    preloadErrorHandling().catch(displayError);
+    preloadStrings("mod_mootimeter", ["loading", "pagelocked", "pagedeleted", "please_select_a_page"]).catch(displayError);
+  }, []);
   useEffect(() => updateUrl(pageId, view, fullscreen), [pageId, view, fullscreen]);
+  useEffect(() => {
+    const listener = /* @__PURE__ */ __name((e) => {
+      e.preventDefault();
+      setIsEditing(Boolean(e.detail?.editMode));
+    }, "listener");
+    document.addEventListener(EDIT_MODE_SET_EVENT, listener);
+    return () => document.removeEventListener(EDIT_MODE_SET_EVENT, listener);
+  }, []);
   const [groupId, setGroupId] = useGroup(props);
   const { updates, serverOffset } = useUpdates(cmId, pageId, groupId, props.refreshInterval);
+  const polled = updates.pageId !== null;
+  const ready = updates.pageId === pageId;
   useEffect(() => {
+    if (!polled) {
+      return void 0;
+    }
     let active = true;
-    getAll("mod_mootimeter", `/instances/${cmId}/pages?sort=number`).then((list) => active && setPages(list)).catch(displayError);
+    getAll("mod_mootimeter", `/instances/${cmId}/pages?sort=number`).then((list) => active && setPages((old) => {
+      if (!isModerator && old && list.length > old.length) {
+        setAnnouncement(a.announce_pagesadded);
+      }
+      return list;
+    })).catch(displayError);
     return () => {
       active = false;
     };
-  }, [cmId, updates.pageList, localVersion, pagesReload]);
+  }, [cmId, polled, updates.pageList, pagesReload]);
   useEffect(() => {
     if (isModerator) {
       getAll("mod_mootimeter", "/tools?sort=name").then(setTools).catch(displayError);
@@ -262,8 +311,51 @@ function App(props) {
   }, [pages, pageId, view, isModerator]);
   const locked = isLocked(isModerator, pageId, pages);
   const pageVersion = `${updates.settings}:${isModerator ? updates.answers : 0}:${localVersion}`;
-  const page = usePage(locked ? 0 : pageId, pageVersion, () => setPagesReload((count) => count + 1));
+  const page = usePage(ready ? pageId : 0, pageVersion, (status) => {
+    if (status === 404) {
+      setDeletedPageId(pageId);
+    }
+    forgetPageEtag(pageId);
+    reloadPages();
+  });
+  useEffect(() => {
+    if (page && !isModerator && page.countdownArmed) {
+      post("mod_mootimeter", `/pages/${page.id}/views`).then(refresh).catch(displayError);
+    }
+  }, [page?.id, page?.countdownArmed]);
+  const previous = useRef(null);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = page;
+    if (!page || !before || before.id !== page.id || isModerator) {
+      return;
+    }
+    if (!before.canViewResults && page.canViewResults) {
+      setAnnouncement(a.announce_resultspublished);
+    } else if (before.submissionOpen !== page.submissionOpen) {
+      setAnnouncement(page.submissionOpen ? a.announce_submissionopened : a.announce_submissionclosed);
+    }
+  }, [page]);
+  useEffect(() => {
+    if (!page || !focusHeading.current) {
+      return void 0;
+    }
+    focusHeading.current = false;
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      const heading = document.querySelector("#mootimeter-pagecontent h4");
+      if (heading || ++attempts > 30) {
+        window.clearInterval(timer);
+        if (heading) {
+          heading.tabIndex = -1;
+          heading.focus();
+        }
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [page?.id]);
   const selectPage = /* @__PURE__ */ __name((id) => {
+    focusHeading.current = id !== pageId;
     setPageId(id);
     setView("question");
   }, "selectPage");
@@ -271,7 +363,7 @@ function App(props) {
     try {
       const created = await post("mod_mootimeter", `/instances/${cmId}/pages`, { tool });
       setPages(await getAll("mod_mootimeter", `/instances/${cmId}/pages?sort=number`));
-      await enableEditMode().catch(displayError);
+      enableEditMode();
       setIsEditing(true);
       setPageId(created.id);
       setView("question");
@@ -285,13 +377,16 @@ function App(props) {
       reordered.splice(position, 0, pages.find((p) => p.id === id));
       setPages(reordered.map((p, index) => ({ ...p, number: index + 1 })));
     }
-    patch("mod_mootimeter", `/pages/${id}`, { position }).catch(displayError).finally(refresh);
+    patch("mod_mootimeter", `/pages/${id}`, { position }).catch(displayError).finally(reloadPages);
   }, "movePage");
   const toggleVisibility = /* @__PURE__ */ __name(async (item) => {
     try {
       const changed = await patch("mod_mootimeter", `/pages/${item.id}`, { visible: !item.visible });
-      refresh();
+      setPages((old) => old && old.map((p) => p.id === item.id ? { ...p, visible: changed.visible } : p));
       addToast(await getString(changed.visible ? "page_shown" : "page_hidden", "mod_mootimeter", item.number));
+      if (item.id === pageId) {
+        refresh();
+      }
     } catch (error) {
       displayError(error);
     }
@@ -330,20 +425,20 @@ function App(props) {
             false,
             {
               fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-              lineNumber: 430,
+              lineNumber: 550,
               columnNumber: 29
             },
             this
           ) : /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 439,
+            lineNumber: 559,
             columnNumber: 29
           }, this) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 428,
+            lineNumber: 548,
             columnNumber: 21
           }, this),
-          settings.show && toolprops && /* @__PURE__ */ jsxDEV("div", { className: "mootimetercol mootimetercoledit", id: "mootimeter-col-settings", children: /* @__PURE__ */ jsxDEV(
+          settings.show && toolprops && /* @__PURE__ */ jsxDEV("div", { className: "mootimetercol mootimetercoledit", id: "mootimeter-col-settings", children: /* @__PURE__ */ jsxDEV(ErrorBoundary, { resetKey: `settings-${pageId}`, children: /* @__PURE__ */ jsxDEV(
             SettingsPanel,
             {
               ...toolprops,
@@ -352,30 +447,34 @@ function App(props) {
                 setPages(remaining);
                 setPageId(remaining.length ? remaining[0].id : 0);
                 setView("question");
-                setPagesReload((count) => count + 1);
+                reloadPages();
               }
             },
             `settings-${pageId}`,
             false,
             {
               fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-              lineNumber: 443,
-              columnNumber: 29
+              lineNumber: 564,
+              columnNumber: 33
             },
             this
           ) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 442,
+            lineNumber: 563,
+            columnNumber: 29
+          }, this) }, void 0, false, {
+            fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
+            lineNumber: 562,
             columnNumber: 25
           }, this),
           settings.toggle && /* @__PURE__ */ jsxDEV(SettingsToggle, { open: settingsOpen, onToggle: () => setSettingsOpen(!settingsOpen) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 457,
+            lineNumber: 579,
             columnNumber: 25
           }, this)
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-          lineNumber: 427,
+          lineNumber: 547,
           columnNumber: 17
         }, this),
         /* @__PURE__ */ jsxDEV("div", { className: "mootimetercol mootimetercolcontent", children: [
@@ -393,7 +492,7 @@ function App(props) {
               false,
               {
                 fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-                lineNumber: 462,
+                lineNumber: 584,
                 columnNumber: 25
               },
               this
@@ -415,15 +514,20 @@ function App(props) {
               false,
               {
                 fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-                lineNumber: 469,
+                lineNumber: 591,
                 columnNumber: 60
               },
               this
             )
           ] }, void 0, true, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 461,
+            lineNumber: 583,
             columnNumber: 55
+          }, this),
+          /* @__PURE__ */ jsxDEV("div", { className: "visually-hidden", "aria-live": "polite", children: announcement }, void 0, false, {
+            fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
+            lineNumber: 603,
+            columnNumber: 21
           }, this),
           /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-content-wrapper", id: "mootimeter-pagecontent", children: /* @__PURE__ */ jsxDEV(
             Content,
@@ -434,6 +538,7 @@ function App(props) {
               view,
               isModerator,
               locked,
+              deleted: deletedPageId === pageId,
               toolprops,
               onAddPage: addPage
             },
@@ -441,23 +546,23 @@ function App(props) {
             false,
             {
               fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-              lineNumber: 482,
+              lineNumber: 605,
               columnNumber: 25
             },
             this
           ) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 481,
+            lineNumber: 604,
             columnNumber: 21
           }, this)
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-          lineNumber: 460,
+          lineNumber: 582,
           columnNumber: 17
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-        lineNumber: 426,
+        lineNumber: 546,
         columnNumber: 13
       }, this)
     },
@@ -465,7 +570,7 @@ function App(props) {
     false,
     {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 422,
+      lineNumber: 542,
       columnNumber: 9
     },
     this

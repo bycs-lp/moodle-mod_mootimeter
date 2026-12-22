@@ -1,0 +1,101 @@
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * Tests of the REST API client of mod_mootimeter.
+ *
+ * @module     mod_mootimeter/tests/api
+ * @copyright  2026, ISB Bayern
+ * @author     Dr. Peter Mayer
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+import {ApiError, get, patch, STATUS_NO_RESPONSE} from '../src/lib/api';
+
+jest.mock('@moodle/lms/core/config', () => ({
+    __esModule: true,
+    'default': {sesskey: 'sesskey', apibase: 'https://example.com/api'},
+}));
+jest.mock('@moodle/lms/core/pending', () => ({
+    __esModule: true,
+    'default': class {
+        resolve(): void {
+            // Nothing to resolve in tests.
+        }
+    },
+}));
+
+const respond = (status: number, body: unknown, headers: Record<string, string> = {}) => Promise.resolve({
+    status,
+    ok: status >= 200 && status < 300,
+    statusText: 'Status',
+    headers: new Headers(headers),
+    json: () => Promise.resolve(body),
+} as unknown as Response);
+
+describe('request', () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it('rejects requests without network with the status of requests without response', async() => {
+        global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+
+        const error = await get('mod_mootimeter', '/pages/1').catch((e) => e);
+
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error.status).toBe(STATUS_NO_RESPONSE);
+        expect(error.code).toBe('networkerror');
+    });
+
+    it('keeps the problem details of failed requests', async() => {
+        global.fetch = jest.fn(() => respond(409, {detail: 'Closed', code: 'submissionclosed', details: []}));
+
+        const error = await get('mod_mootimeter', '/pages/2').catch((e) => e);
+
+        expect(error.status).toBe(409);
+        expect(error.code).toBe('submissionclosed');
+        expect(error.message).toBe('Closed');
+    });
+
+    it('sends the entity tag of the page with changes and forgets it after a conflict', async() => {
+        const fetch = jest.fn()
+            .mockReturnValueOnce(respond(200, {}, {ETag: '"5"'}))
+            .mockReturnValueOnce(respond(412, {detail: 'Changed', code: 'pagechanged'}))
+            .mockReturnValueOnce(respond(200, {}));
+        global.fetch = fetch;
+
+        await get('mootimetertool_quiz', '/pages/3');
+        await patch('mod_mootimeter', '/pages/3', {question: 'A'}).catch(() => null);
+        await patch('mod_mootimeter', '/pages/3', {question: 'B'});
+
+        expect(fetch.mock.calls[1][1].headers['If-Match']).toBe('"5"');
+        expect(fetch.mock.calls[2][1].headers['If-Match']).toBeUndefined();
+    });
+
+    it('aborts requests without response after the timeout', async() => {
+        jest.useFakeTimers();
+        global.fetch = jest.fn((url, init: RequestInit) => new Promise((resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+        })) as unknown as typeof fetch;
+
+        const result = get('mod_mootimeter', '/pages/4', {timeout: 1000}).catch((e) => e);
+        jest.advanceTimersByTime(1000);
+        const error = await result;
+
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error.status).toBe(STATUS_NO_RESPONSE);
+    });
+});

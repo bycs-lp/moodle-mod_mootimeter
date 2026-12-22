@@ -23,10 +23,10 @@
  */
 
 import React, {useEffect, useId, useState} from 'react';
-import {ApiError, post} from '@moodle/lms/mod_mootimeter/lib/api';
-import {FormattedHtml, Loading, Notification, QuestionHeader} from '@moodle/lms/mod_mootimeter/lib/components';
-import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {addToast, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {post} from '@moodle/lms/mod_mootimeter/lib/api';
+import {FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
+import {useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {addToast} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {COMPONENT, scaleValues, type ScaleData, type Statement} from './types';
 
@@ -108,7 +108,7 @@ export default function Content({page, isModerator, settingsVersion, answersVers
     // Moderators reload with every answer, participants only with their own.
     const data = useResource<ScaleData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, isModerator ? answersVersion : 0]);
     const [values, setValues] = useState<Record<number, number>>({});
-    const [problem, setProblem] = useState('');
+    const submission = useSubmission(page.submissionOpen, page.closesAt);
     const own = JSON.stringify(data?.ownValues ?? []);
 
     useEffect(() => {
@@ -124,26 +124,19 @@ export default function Content({page, isModerator, settingsVersion, answersVers
 
     const submit = async(e: React.FormEvent) => {
         e.preventDefault();
-        try {
-            await post(COMPONENT, `/pages/${page.id}/responses`, {
-                values: rated.map((statement) => ({statementId: statement.id, value: values[statement.id]})),
-            });
-            setProblem('');
+        const sent = await submission.run(() => post(COMPONENT, `/pages/${page.id}/responses`, {
+            values: rated.map((statement) => ({statementId: statement.id, value: values[statement.id]})),
+        }));
+        if (sent) {
             addToast(s.submitted);
             refresh();
-        } catch (error) {
-            if (error instanceof ApiError && [409, 422].includes(error.status)) {
-                setProblem(error.message);
-            } else {
-                displayError(error);
-            }
         }
     };
 
     return (
         <div className="mootimeter-colcontent-preview mootimeter-width-m">
             <QuestionHeader page={page}>
-                {problem && <Notification type="warning" icon="fa-exclamation" text={problem} />}
+                {submission.problem && <Notification type="warning" icon="fa-exclamation" text={submission.problem} />}
             </QuestionHeader>
             <form onSubmit={submit} className="mootimetertool-scale">
                 {data.statements.map((statement) => (
@@ -159,9 +152,7 @@ export default function Content({page, isModerator, settingsVersion, answersVers
                 {page.submissionOpen && (
                     <>
                         {data.requireAll && !complete && <p className="text-body-secondary">{s.allstatementsrequired}</p>}
-                        <button type="submit" className="mootimeter-btn mootimeter-btn-full" disabled={!complete}>
-                            {s.submit}
-                        </button>
+                        <SubmitButton label={s.submit} busy={submission.busy} disabled={!complete} />
                     </>
                 )}
             </form>

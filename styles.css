@@ -25,6 +25,10 @@
     --mootimeter-wordcloud-5: #b39ddb;
     --mootimeter-wordcloud-6: #f48fb1;
 }
+/* Themes may give the container a dark text colour for a light background, the content follows the dark mode. */
+[data-bs-theme="dark"] .mootimetercontainer > .row {
+    color: var(--mootimeter-content-color);
+}
 .mootimetercontainer :focus-visible {
     outline: 2px solid #d33f01;
     outline-offset: 2px;
@@ -80,12 +84,42 @@
     width: auto;
 }
 
+/* The page list has contain: size, so its content does not give the column a width. Firefox and Safari then shrink
+   the column to zero and the page numbers lie below the content column. */
+@media screen and (min-width: 680px) {
+    .mootimetercontainer #mootimeter-col-left.mootimeter-pagesonly {
+        flex: 0 0 7.5rem;
+    }
+}
+
+/* On narrow screens the columns are stacked, the page list must not push the question out of sight. */
 @media screen and (max-width: 680px) {
     .mootimetercontainer #mootimeter-col-left {
-        min-height: 646px;
-        max-height: 850px;
+        min-height: 0;
+        max-height: 50vh;
         flex-direction: column;
     }
+    .mootimetercontainer #mootimeter-col-left .mootimetercolpages {
+        min-height: 0;
+    }
+}
+
+/* Touch targets of at least 44 pixels. */
+@media (pointer: coarse) {
+    .mootimetercontainer .mootimeter-btn-icon-only-rounded,
+    .mootimetercontainer .mootimetercolcontent .mootimeter-content-menu .mootimeter-btn-icon-only-rounded {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+
+.mootimeter-btn-reset {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
 }
 
 .mootimeter-colcontent-preview svg text {

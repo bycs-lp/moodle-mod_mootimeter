@@ -680,6 +680,7 @@ class quiz extends \mod_mootimeter\toolhelper {
             'fullName' => $names[$response['userid']],
             'optionIds' => $response['optionids'],
             'createdAt' => $anonymous ? null : api_util::format_datetime($response['timecreated']),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate($response['timecreated']),
         ], array_values($responses));
     }
 

@@ -24,11 +24,11 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import React, {useEffect, useRef, useState, ReactNode} from 'react';
+import React, {Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode} from 'react';
 import {Pagination} from '@moodlehq/design-system';
 import {patch} from './api';
 import {useStrings} from './hooks';
-import {confirmDelete, displayError, formatUserDates, notifyFilterContentUpdated} from './moodle';
+import {confirmDelete, displayError, notifyFilterContentUpdated} from './moodle';
 import type {PageInfo} from './types';
 
 type IconButtonProps = {
@@ -56,7 +56,7 @@ export function IconButton({icon, title, onClick, active = false, disabled = fal
             disabled={disabled}
             onClick={onClick}
         >
-            <i className={`icon fa ${icon} fa-light`} aria-hidden="true"></i>
+            <i className={`icon fa ${icon}`} aria-hidden="true"></i>
         </button>
     );
 }
@@ -84,8 +84,136 @@ export function TransparentButton({icon, title, onClick, className = ''}: Transp
             aria-label={title}
             onClick={onClick}
         >
-            <i className={`icon fa ${icon} fa-light`} aria-hidden="true"></i>
+            <i className={`icon fa ${icon}`} aria-hidden="true"></i>
         </button>
+    );
+}
+
+type IconTextButtonProps = {
+    icon: string;
+    text: string;
+    onClick: () => void;
+    className?: string;
+};
+
+/**
+ * Button with an icon and a text, e.g. to add an entry to a list.
+ *
+ * @param {IconTextButtonProps} props
+ * @returns {React.JSX.Element}
+ */
+export function IconTextButton({icon, text, onClick, className = ''}: IconTextButtonProps): React.JSX.Element {
+    return (
+        <button type="button" className={`button-icon-with-text mootimeter-btn-reset ${className}`} onClick={onClick}>
+            <span className="mootimeter-btn-icon-only-transparent" aria-hidden="true">
+                <i className={`icon fa ${icon}`}></i>
+            </span>
+            <span>{text}</span>
+        </button>
+    );
+}
+
+type SubmitButtonProps = {
+    label: string;
+    busy: boolean;
+    disabled?: boolean;
+    className?: string;
+    onClick?: () => void;
+};
+
+/**
+ * Submit button that is disabled and shows a spinner while the submission is sent, so slow networks do not lead to
+ * repeated submissions.
+ *
+ * @param {SubmitButtonProps} props
+ * @returns {React.JSX.Element}
+ */
+export function SubmitButton(
+    {label, busy, disabled = false, className = 'mootimeter-btn mootimeter-btn-full', onClick}: SubmitButtonProps
+): React.JSX.Element {
+    return (
+        <button
+            type={onClick ? 'button' : 'submit'}
+            className={className}
+            disabled={busy || disabled}
+            aria-busy={busy}
+            onClick={onClick}
+        >
+            {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>}
+            {label}
+        </button>
+    );
+}
+
+type ErrorBoundaryProps = {
+    children: ReactNode;
+    // Changes reset the boundary, e.g. the page shown.
+    resetKey: string;
+};
+
+type ErrorBoundaryState = {
+    error: Error | null;
+    resetKey: string;
+};
+
+/**
+ * Catches errors of a view, so a failing tool does not empty the whole activity.
+ */
+export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+    state: ErrorBoundaryState = {error: null, resetKey: this.props.resetKey};
+
+    /**
+     * Remember the error to show the fallback.
+     *
+     * @param {Error} error
+     * @returns {Partial<ErrorBoundaryState>}
+     */
+    static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+        return {error};
+    }
+
+    /**
+     * Show the view again once the user switched to another page or view.
+     *
+     * @param {ErrorBoundaryProps} props
+     * @param {ErrorBoundaryState} state
+     * @returns {Partial<ErrorBoundaryState>|null}
+     */
+    static getDerivedStateFromProps(props: ErrorBoundaryProps, state: ErrorBoundaryState): Partial<ErrorBoundaryState> | null {
+        return props.resetKey === state.resetKey ? null : {error: null, resetKey: props.resetKey};
+    }
+
+    /**
+     * Report the error.
+     *
+     * @param {Error} error
+     * @param {ErrorInfo} info
+     */
+    componentDidCatch(error: Error, info: ErrorInfo): void {
+        displayError(Object.assign(error, {backtrace: info.componentStack}));
+    }
+
+    /**
+     * Render the view or, after an error, a notice.
+     *
+     * @returns {ReactNode}
+     */
+    render(): ReactNode {
+        return this.state.error ? <ViewFailed /> : this.props.children;
+    }
+}
+
+/**
+ * Notice shown instead of a view that failed.
+ *
+ * @returns {React.JSX.Element}
+ */
+function ViewFailed(): React.JSX.Element {
+    const s = useStrings('mod_mootimeter', ['viewfailed']);
+    return (
+        <div className="mootimeter-colcontent-preview mootimeter-width-s" role="alert">
+            <p>{s.viewfailed}</p>
+        </div>
     );
 }
 
@@ -105,7 +233,7 @@ type NotificationProps = {
 export function Notification({type, text, icon = '', iconclass = ''}: NotificationProps): React.JSX.Element {
     return (
         <div className={`mootimeter-colcontent-preview-notification notification-${type}`} role="status">
-            <span className={iconclass}><i className={`icon fa ${icon} fa-light`} aria-hidden="true"></i></span>
+            <span className={iconclass}><i className={`icon fa ${icon}`} aria-hidden="true"></i></span>
             <p>{text}</p>
         </div>
     );
@@ -190,7 +318,7 @@ export function Choice(
                     onChange={(e) => onChange(e.target.checked)}
                 />
                 <span className={`${iconprefix}-icon-wrapper`}>
-                    <i className={`icon fa fa-check fa-light ${iconprefix}-icon`} aria-hidden="true"></i>
+                    <i className={`icon fa fa-check ${iconprefix}-icon`} aria-hidden="true"></i>
                 </span>
                 <span>{label}</span>
             </label>
@@ -296,7 +424,7 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => store(Number(current) + 1)}
                     >
-                        <i className="icon fa fa-sort-up fa-light" aria-hidden="true"></i>
+                        <i className="icon fa fa-sort-up" aria-hidden="true"></i>
                     </button>
                     <button
                         type="button"
@@ -306,7 +434,7 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => store(Number(current) - 1)}
                     >
-                        <i className="icon fa fa-sort-down fa-light" aria-hidden="true"></i>
+                        <i className="icon fa fa-sort-down" aria-hidden="true"></i>
                     </button>
                 </span>
                 {label}
@@ -392,8 +520,8 @@ export function Loading(): React.JSX.Element {
 export type OverviewRow = {
     id: number;
     fullName: string;
-    // Null in the anonymous mode.
-    createdAt: string | null;
+    // Formatted for the user by the server, null in the anonymous mode.
+    createdAtText: string | null;
 };
 
 type OverviewTableProps<T extends OverviewRow> = {
@@ -411,30 +539,6 @@ type OverviewTableProps<T extends OverviewRow> = {
 };
 
 /**
- * Format the creation times of the rows like the rest of Moodle.
- *
- * @param {OverviewRow[]} rows
- * @returns {Record<number, string>} formatted time by row id
- */
-function useRowTimes(rows: OverviewRow[]): Record<number, string> {
-    const [times, setTimes] = useState<Record<number, string>>({});
-    const key = rows.map((row) => `${row.id}:${row.createdAt}`).join(',');
-
-    useEffect(() => {
-        let active = true;
-        const dated = rows.filter((row) => row.createdAt !== null);
-        formatUserDates(dated.map((row) => Math.floor(Date.parse(row.createdAt as string) / 1000)))
-            .then((formatted) => active && setTimes(Object.fromEntries(dated.map((row, index) => [row.id, formatted[index]]))))
-            .catch(displayError);
-        return () => {
-            active = false;
-        };
-    }, [key]);
-
-    return times;
-}
-
-/**
  * Table of the answer overview.
  *
  * @param {OverviewTableProps} props
@@ -444,7 +548,6 @@ export function OverviewTable<T extends OverviewRow>(props: OverviewTableProps<T
     const {rows, offset, totalPages, currentPage, onPageChange, renderAnswer, onDelete, deleteTitle, deleteQuestion} = props;
     const s = useStrings('core', ['name', 'answer', 'date', 'time', 'options', 'delete', 'nothingtodisplay', 'previous', 'next']);
     const m = useStrings('mod_mootimeter', ['show_answer_overview']);
-    const times = useRowTimes(rows);
 
     const remove = async(row: T) => {
         if (await confirmDelete(deleteTitle, deleteQuestion)) {
@@ -476,7 +579,7 @@ export function OverviewTable<T extends OverviewRow>(props: OverviewTableProps<T
                             <td>{offset + index + 1}</td>
                             <td>{row.fullName}</td>
                             <td>{renderAnswer(row)}</td>
-                            <td>{times[row.id] ?? ''}</td>
+                            <td>{row.createdAtText ?? ''}</td>
                             <td>
                                 <IconButton icon="fa-trash" title={s.delete} onClick={() => remove(row)} />
                             </td>

@@ -24,8 +24,8 @@
 
 import React, {useEffect, useState} from 'react';
 import {ApiError, post, put} from '@moodle/lms/mod_mootimeter/lib/api';
-import {Loading, Notification, QuestionHeader} from '@moodle/lms/mod_mootimeter/lib/components';
-import {useCollection, useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
+import {useCollection, useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import QuestionCard, {AnsweredSeparator, startsAnswered} from './card';
@@ -131,7 +131,7 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
     ]);
     const data = useResource<QandaData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
     const [text, setText] = useState('');
-    const [problem, setProblem] = useState('');
+    const submission = useSubmission(page.submissionOpen, page.closesAt);
     const [order, setOrder] = useState<Order>('top');
 
     if (!data) {
@@ -140,17 +140,9 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
 
     const ask = async(e: React.FormEvent) => {
         e.preventDefault();
-        try {
-            await post(COMPONENT, `/pages/${page.id}/questions`, {text});
+        if (await submission.run(() => post(COMPONENT, `/pages/${page.id}/questions`, {text}))) {
             setText('');
-            setProblem('');
             refresh();
-        } catch (error) {
-            if (error instanceof ApiError && [409, 422].includes(error.status)) {
-                setProblem(error.message);
-            } else {
-                displayError(error);
-            }
         }
     };
     const fill = (template: string, value: number) => template.replace('{$a}', String(value));
@@ -159,7 +151,7 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
     return (
         <div className="mootimeter-colcontent-preview mootimeter-width-m mootimetertool-qanda">
             <QuestionHeader page={page}>
-                {problem && <Notification type="warning" icon="fa-exclamation" text={problem} />}
+                {submission.problem && <Notification type="warning" icon="fa-exclamation" text={submission.problem} />}
             </QuestionHeader>
 
             {canask && (
@@ -173,7 +165,7 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
                         value={text}
                         onChange={(e) => {
                             setText(e.target.value);
-                            setProblem('');
+                            submission.setProblem('');
                         }}
                     />
                     <div className="d-flex justify-content-between align-items-center">
@@ -181,7 +173,7 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
                             {fill(s.charactersleft, data.maxLength - text.length)}
                             {data.questionsLeft !== null && ` · ${fill(s.questionsleft, data.questionsLeft)}`}
                         </span>
-                        <button type="submit" className="mootimeter-btn" disabled={!text.trim()}>{s.ask}</button>
+                        <SubmitButton label={s.ask} busy={submission.busy} disabled={!text.trim()} className="mootimeter-btn" />
                     </div>
                 </form>
             )}
@@ -208,7 +200,7 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
                 )}
             </div>
 
-            <QuestionList {...props} data={data} order={order} onProblem={setProblem} />
+            <QuestionList {...props} data={data} order={order} onProblem={submission.setProblem} />
         </div>
     );
 }

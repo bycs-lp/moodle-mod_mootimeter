@@ -12,15 +12,21 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
  */
 import { useEffect, useState } from "react";
 import { ApiError, post, remove } from "@moodle/lms/mod_mootimeter/lib/api";
-import { Loading, Notification, QuestionHeader } from "@moodle/lms/mod_mootimeter/lib/components";
-import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
+import { Loading, Notification, QuestionHeader, SubmitButton } from "@moodle/lms/mod_mootimeter/lib/components";
+import { useResource, useStrings, useSubmission } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { addToast, confirmDelete, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import Manage, { ManageActions } from "./manage";
 import { PhaseToggle } from "./phase";
 import Sortable from "./sortable";
 import { COMPONENT, fill } from "./types";
 import { VoteButtons, VotesLeft } from "./votes";
-function Collect({ page, data, refresh, onProblem }) {
+const keepOrder = /* @__PURE__ */ __name((current, items) => {
+  const byid = new Map(items.map((item) => [item.id, item]));
+  const kept = current.filter((item) => byid.has(item.id)).map((item) => byid.get(item.id));
+  const keptids = new Set(kept.map((item) => item.id));
+  return [...kept, ...items.filter((item) => !keptids.has(item.id))];
+}, "keepOrder");
+function Collect({ page, data, refresh, busy, send }) {
   const s = useStrings(COMPONENT, [
     "suggest",
     "suggestitem",
@@ -33,13 +39,9 @@ function Collect({ page, data, refresh, onProblem }) {
   const [text, setText] = useState("");
   const suggest = /* @__PURE__ */ __name(async (e) => {
     e.preventDefault();
-    try {
-      await post(COMPONENT, `/pages/${page.id}/items`, { text });
+    if (await send(() => post(COMPONENT, `/pages/${page.id}/items`, { text }))) {
       setText("");
-      onProblem(null);
       refresh();
-    } catch (error) {
-      onProblem(error);
     }
   }, "suggest");
   const removeItem = /* @__PURE__ */ __name(async (item) => {
@@ -51,7 +53,7 @@ function Collect({ page, data, refresh, onProblem }) {
   return /* @__PURE__ */ jsxDEV(Fragment, { children: [
     /* @__PURE__ */ jsxDEV(Notification, { type: "info", icon: "fa-lightbulb", text: s.collecting }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 74,
+      lineNumber: 89,
       columnNumber: 13
     }, this),
     cansuggest && /* @__PURE__ */ jsxDEV("form", { onSubmit: suggest, className: "mootimetertool-ranking-suggest", children: [
@@ -70,35 +72,35 @@ function Collect({ page, data, refresh, onProblem }) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-          lineNumber: 77,
+          lineNumber: 92,
           columnNumber: 21
         },
         this
       ),
-      /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "mootimeter-btn", disabled: !text.trim(), children: s.suggest }, void 0, false, {
+      /* @__PURE__ */ jsxDEV(SubmitButton, { label: s.suggest, busy, disabled: !text.trim(), className: "mootimeter-btn" }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-        lineNumber: 86,
+        lineNumber: 101,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 76,
+      lineNumber: 91,
       columnNumber: 17
     }, this),
     data.suggestionsLeft !== null && /* @__PURE__ */ jsxDEV("p", { className: "small", "aria-live": "polite", children: fill(s.suggestionsleft, data.suggestionsLeft) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 90,
+      lineNumber: 105,
       columnNumber: 17
     }, this),
     !data.items.length && /* @__PURE__ */ jsxDEV("p", { children: s.noitems }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 92,
+      lineNumber: 107,
       columnNumber: 36
     }, this),
     /* @__PURE__ */ jsxDEV("ul", { className: "mootimetertool-ranking-list list-unstyled", "data-region": "suggestions", children: data.items.map((item) => /* @__PURE__ */ jsxDEV("li", { className: "mootimetertool-ranking-entry", children: [
       /* @__PURE__ */ jsxDEV("span", { className: "mootimetertool-ranking-text", children: item.text }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-        lineNumber: 96,
+        lineNumber: 111,
         columnNumber: 25
       }, this),
       item.isOwn && page.submissionOpen && /* @__PURE__ */ jsxDEV(
@@ -109,9 +111,9 @@ function Collect({ page, data, refresh, onProblem }) {
           title: s.deleteitem,
           "aria-label": `${s.deleteitem}: ${item.text}`,
           onClick: () => removeItem(item),
-          children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-trash fa-light", "aria-hidden": "true" }, void 0, false, {
+          children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-trash", "aria-hidden": "true" }, void 0, false, {
             fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-            lineNumber: 105,
+            lineNumber: 120,
             columnNumber: 33
           }, this)
         },
@@ -119,54 +121,52 @@ function Collect({ page, data, refresh, onProblem }) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-          lineNumber: 98,
+          lineNumber: 113,
           columnNumber: 29
         },
         this
       )
     ] }, item.id, true, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 95,
+      lineNumber: 110,
       columnNumber: 21
     }, this)) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 93,
+      lineNumber: 108,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-    lineNumber: 73,
+    lineNumber: 88,
     columnNumber: 9
   }, this);
 }
 __name(Collect, "Collect");
-function Rank({ page, data, refresh, onProblem }) {
+function Rank({ page, data, refresh, busy, send }) {
   const s = useStrings(COMPONENT, ["submit", "submitted", "rankinghint", "ranked", "noitems"]);
   const [order, setOrder] = useState(data.items);
   const key = JSON.stringify(data.items.map((item) => [item.id, item.text]));
-  useEffect(() => setOrder(data.items), [key]);
+  const ownkey = JSON.stringify(data.ownRanking);
+  useEffect(() => setOrder((current) => keepOrder(current, data.items)), [key]);
+  useEffect(() => setOrder(data.items), [ownkey]);
   if (!data.items.length) {
     return /* @__PURE__ */ jsxDEV("p", { children: s.noitems }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 129,
+      lineNumber: 147,
       columnNumber: 16
     }, this);
   }
   const submit = /* @__PURE__ */ __name(async (e) => {
     e.preventDefault();
-    try {
-      await post(COMPONENT, `/pages/${page.id}/responses`, { itemIds: order.map((item) => item.id) });
-      onProblem(null);
+    if (await send(() => post(COMPONENT, `/pages/${page.id}/responses`, { itemIds: order.map((item) => item.id) }))) {
       addToast(s.submitted);
       refresh();
-    } catch (error) {
-      onProblem(error);
     }
   }, "submit");
   return /* @__PURE__ */ jsxDEV("form", { onSubmit: submit, className: "mootimetertool-ranking", children: [
     /* @__PURE__ */ jsxDEV("p", { className: "small", children: data.ownRanking.length ? s.ranked : s.rankinghint }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 146,
+      lineNumber: 160,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(
@@ -183,19 +183,19 @@ function Rank({ page, data, refresh, onProblem }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-        lineNumber: 147,
+        lineNumber: 161,
         columnNumber: 13
       },
       this
     ),
-    page.submissionOpen && /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "mootimeter-btn mootimeter-btn-full", children: s.submit }, void 0, false, {
+    page.submissionOpen && /* @__PURE__ */ jsxDEV(SubmitButton, { label: s.submit, busy }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 155,
+      lineNumber: 169,
       columnNumber: 37
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-    lineNumber: 145,
+    lineNumber: 159,
     columnNumber: 9
   }, this);
 }
@@ -206,44 +206,44 @@ function Vote(props) {
   if (!data.items.length) {
     return /* @__PURE__ */ jsxDEV("p", { children: s.noitems }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 171,
+      lineNumber: 185,
       columnNumber: 16
     }, this);
   }
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimetertool-ranking", children: [
     /* @__PURE__ */ jsxDEV("p", { className: "small", children: s.votehint }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 175,
+      lineNumber: 189,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(VotesLeft, { data }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 176,
+      lineNumber: 190,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("ul", { className: "mootimetertool-ranking-list list-unstyled", "data-region": "votes", children: data.items.map((item) => /* @__PURE__ */ jsxDEV("li", { className: "mootimetertool-ranking-entry", children: [
       /* @__PURE__ */ jsxDEV("span", { className: "mootimetertool-ranking-text", children: item.text }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-        lineNumber: 180,
+        lineNumber: 194,
         columnNumber: 25
       }, this),
       /* @__PURE__ */ jsxDEV(VoteButtons, { ...props, item }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-        lineNumber: 181,
+        lineNumber: 195,
         columnNumber: 25
       }, this)
     ] }, item.id, true, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 179,
+      lineNumber: 193,
       columnNumber: 21
     }, this)) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 177,
+      lineNumber: 191,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-    lineNumber: 174,
+    lineNumber: 188,
     columnNumber: 9
   }, this);
 }
@@ -252,24 +252,24 @@ function contentOf(props) {
   if (props.isModerator) {
     return /* @__PURE__ */ jsxDEV(Manage, { ...props }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 197,
+      lineNumber: 211,
       columnNumber: 16
     }, this);
   }
   if (props.data.phase === "collect") {
     return /* @__PURE__ */ jsxDEV(Collect, { ...props }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 200,
+      lineNumber: 214,
       columnNumber: 16
     }, this);
   }
   return props.data.method === "votes" ? /* @__PURE__ */ jsxDEV(Vote, { ...props }, void 0, false, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-    lineNumber: 202,
+    lineNumber: 216,
     columnNumber: 44
   }, this) : /* @__PURE__ */ jsxDEV(Rank, { ...props }, void 0, false, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-    lineNumber: 202,
+    lineNumber: 216,
     columnNumber: 66
   }, this);
 }
@@ -277,19 +277,19 @@ __name(contentOf, "contentOf");
 function Content(props) {
   const { page, settingsVersion, answersVersion } = props;
   const data = useResource(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
-  const [problem, setProblem] = useState("");
+  const submission = useSubmission(page.submissionOpen, page.closesAt);
   if (!data) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 219,
+      lineNumber: 233,
       columnNumber: 16
     }, this);
   }
   const onProblem = /* @__PURE__ */ __name((error) => {
     if (error === null) {
-      setProblem("");
-    } else if (error instanceof ApiError && [409, 422].includes(error.status)) {
-      setProblem(error.message);
+      submission.setProblem("");
+    } else if (error instanceof ApiError && [409, 412, 422].includes(error.status)) {
+      submission.setProblem(error.message);
     } else {
       displayError(error);
     }
@@ -299,31 +299,31 @@ function Content(props) {
     /* @__PURE__ */ jsxDEV(QuestionHeader, { page, actions: manage ? /* @__PURE__ */ jsxDEV(Fragment, { children: [
       /* @__PURE__ */ jsxDEV(ManageActions, { ...props, data, onProblem }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-        lineNumber: 238,
+        lineNumber: 252,
         columnNumber: 21
       }, this),
       /* @__PURE__ */ jsxDEV(PhaseToggle, { page, data, refresh: props.refresh }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-        lineNumber: 239,
+        lineNumber: 253,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 237,
+      lineNumber: 251,
       columnNumber: 17
-    }, this) : void 0, children: problem && /* @__PURE__ */ jsxDEV(Notification, { type: "warning", icon: "fa-exclamation", text: problem }, void 0, false, {
+    }, this) : void 0, children: submission.problem && /* @__PURE__ */ jsxDEV(Notification, { type: "warning", icon: "fa-exclamation", text: submission.problem }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 242,
-      columnNumber: 29
+      lineNumber: 256,
+      columnNumber: 40
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-      lineNumber: 236,
+      lineNumber: 250,
       columnNumber: 13
     }, this),
-    contentOf({ ...props, data, onProblem })
+    contentOf({ ...props, data, onProblem, busy: submission.busy, send: submission.run })
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/content.tsx",
-    lineNumber: 235,
+    lineNumber: 249,
     columnNumber: 9
   }, this);
 }

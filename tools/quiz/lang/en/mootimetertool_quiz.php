@@ -63,6 +63,7 @@ $string['privacy:metadata:mootimetertool_quiz_options:pageid'] = 'Page ID';
 $string['privacy:metadata:mootimetertool_quiz_options:timecreated'] = 'Option created';
 $string['privacy:metadata:mootimetertool_quiz_options:timemodified'] = 'Option modified';
 $string['responsenotfound'] = 'The response {$a} does not exist.';
+$string['sendbutton_context_max_answers'] = 'You can select up to {$a} answers.';
 $string['sendbutton_context_more_answers_possible'] = 'You can choose more than one answer.';
 $string['sendbutton_context_one_answers_possible'] = 'You can choose one answer.';
 $string['show_results'] = "Show results";

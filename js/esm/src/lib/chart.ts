@@ -41,14 +41,45 @@ type ChartInstance = {
     destroy: () => void;
 };
 
-type ChartModule = {
-    new (canvas: HTMLCanvasElement, config: ChartConfig): ChartInstance;
-    defaults: {font: {size: number}};
-};
+type ChartModule = new (canvas: HTMLCanvasElement, config: ChartConfig) => ChartInstance;
 
 // Chart.js is loaded as AMD module without type declarations.
 const Chart = await requireAsync<ChartModule>('core/chartjs');
-Chart.defaults.font.size = 25;
+
+// Size of the texts of the charts, large enough for projections.
+const FONT_SIZE = 25;
+
+/**
+ * Set the font size of the texts of one chart. The defaults of Chart.js are shared by all charts of the page, other
+ * charts must keep their sizes.
+ *
+ * @param config
+ * @returns The configuration with the font sizes.
+ */
+const withFontSize = (config: ChartConfig): ChartConfig => {
+    const font = {size: FONT_SIZE};
+    const options = config.options as {
+        plugins?: Record<string, Record<string, unknown>>;
+        scales?: Record<string, Record<string, unknown>>;
+    };
+    const plugins = options.plugins ?? {};
+    const scales = Object.fromEntries(['x', 'y', ...Object.keys(options.scales ?? {})].map((axis) => {
+        const scale = options.scales?.[axis] ?? {};
+        return [axis, {...scale, ticks: {...(scale.ticks as Record<string, unknown> ?? {}), font}}];
+    }));
+    return {
+        ...config,
+        options: {
+            ...config.options,
+            ...(config.type === 'pie' ? {} : {scales}),
+            plugins: {
+                ...plugins,
+                legend: {...plugins.legend, labels: {...(plugins.legend?.labels as Record<string, unknown> ?? {}), font}},
+                tooltip: {...plugins.tooltip, titleFont: font, bodyFont: font},
+            },
+        },
+    };
+};
 
 /**
  * Draw a chart on a canvas. A changed configuration of the same type updates the chart without animation.
@@ -67,12 +98,12 @@ export function useChart(canvas: RefObject<HTMLCanvasElement | null>, config: Ch
         const current = chart.current;
         if (current && current.canvas === canvas.current && current.config.type === config.type) {
             current.data = config.data;
-            current.options = config.options;
+            current.options = withFontSize(config).options;
             current.update('none');
             return;
         }
         current?.destroy();
-        chart.current = new Chart(canvas.current, config);
+        chart.current = new Chart(canvas.current, withFontSize(config));
     }, [key]);
 
     useEffect(() => () => chart.current?.destroy(), []);

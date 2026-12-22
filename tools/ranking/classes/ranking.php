@@ -836,6 +836,7 @@ class ranking extends \mod_mootimeter\toolhelper {
             ),
             'correctCount' => $solution === null ? null : self::count_correct($response['itemids'], $solution),
             'createdAt' => $anonymous ? null : api_util::format_datetime($response['timecreated']),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate($response['timecreated']),
         ], array_values($responses));
     }
 

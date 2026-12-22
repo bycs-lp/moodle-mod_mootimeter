@@ -63,7 +63,7 @@ function Votes({ question, s, votable, votesPerQuestion, canVote, allowOwnVotes,
         "aria-label": `${s.addvote}: ${question.text}`,
         disabled: Boolean(blocked) || question.myWeight >= votesPerQuestion,
         onClick: () => onVote?.(question, question.myWeight + 1),
-        children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-caret-up fa-light", "aria-hidden": "true" }, void 0, false, {
+        children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-caret-up", "aria-hidden": "true" }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/card.tsx",
           lineNumber: 96,
           columnNumber: 21
@@ -88,7 +88,7 @@ function Votes({ question, s, votable, votesPerQuestion, canVote, allowOwnVotes,
         "aria-pressed": question.myWeight > 0,
         disabled: closed || Boolean(blocked) && question.myWeight === 0,
         onClick: () => onVote?.(question, question.myWeight ? 0 : 1),
-        children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-thumbs-up fa-light", "aria-hidden": "true" }, void 0, false, {
+        children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-thumbs-up", "aria-hidden": "true" }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/card.tsx",
           lineNumber: 109,
           columnNumber: 21
@@ -117,7 +117,7 @@ function Votes({ question, s, votable, votesPerQuestion, canVote, allowOwnVotes,
         "aria-label": `${s.removevote}: ${question.text}`,
         disabled: closed || question.myWeight === 0,
         onClick: () => onVote?.(question, question.myWeight - 1),
-        children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-caret-down fa-light", "aria-hidden": "true" }, void 0, false, {
+        children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-caret-down", "aria-hidden": "true" }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/card.tsx",
           lineNumber: 122,
           columnNumber: 21

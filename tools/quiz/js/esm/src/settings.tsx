@@ -23,20 +23,20 @@
  */
 
 import React, {useEffect, useState} from 'react';
-import {requireAsync} from '@moodle/lms/core/amd';
 import config from '@moodle/lms/core/config';
 import {getString} from '@moodle/lms/core/stringUtils';
 import {patch, post, remove} from '@moodle/lms/mod_mootimeter/lib/api';
 import {
     AnonymousModeSetting,
     Divider,
+    IconTextButton,
     Loading,
     Notification,
     NumberSetting,
     TransparentButton,
 } from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {addToast, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {addToast, displayError, showModalForm} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {PageInfo, ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {componentOf, type QuizData, type QuizOption, type Visualization} from './types';
 
@@ -45,14 +45,6 @@ const VISUALIZATIONS: {id: Visualization; icon: string; string: string}[] = [
     {id: 'bar', icon: 'chart-bar', string: 'visualization_bar'},
     {id: 'pie', icon: 'chart-pie', string: 'visualization_pie'},
 ];
-
-type ModalForm = {
-    events: {FORM_SUBMITTED: string};
-    addEventListener: (type: string, listener: (e: CustomEvent<{count: number}>) => void) => void;
-    show: () => void;
-};
-
-type ModalFormModule = new (config: Record<string, unknown>) => ModalForm;
 
 type OptionEditorProps = {
     page: PageInfo;
@@ -99,7 +91,7 @@ function OptionEditor(props: OptionEditorProps): React.JSX.Element {
                             }}
                         />
                         <span className="checkbox-icon-wrapper">
-                            <i className="icon fa fa-check fa-light checkbox-icon" aria-hidden="true"></i>
+                            <i className="icon fa fa-check checkbox-icon" aria-hidden="true"></i>
                         </span>
                     </label>
                 </div>
@@ -140,31 +132,22 @@ type ImportOptionsProps = {
 function ImportOptions({page, onImported}: ImportOptionsProps): React.JSX.Element {
     const s = useStrings('mootimetertool_quiz', ['import_options', 'import_options_submit']);
 
-    const openForm = async() => {
-        try {
-            const ModalFormClass = await requireAsync<ModalFormModule>('core_form/modalform');
-            const form = new ModalFormClass({
-                formClass: 'mootimetertool_quiz\\form\\import_options',
-                args: {pageid: page.id},
-                modalConfig: {title: s.import_options},
-                saveButtonText: s.import_options_submit,
-            });
-            form.addEventListener(form.events.FORM_SUBMITTED, async(e: CustomEvent<{count: number}>) => {
-                addToast(await getString('import_options_success', 'mootimetertool_quiz', e.detail.count));
-                onImported();
-            });
-            form.show();
-        } catch (error) {
-            displayError(error);
-        }
+    const imported = async(result: unknown) => {
+        addToast(await getString('import_options_success', 'mootimetertool_quiz', (result as {count: number}).count));
+        onImported();
     };
+    const openForm = () => showModalForm(
+        'mootimetertool_quiz\\form\\import_options',
+        {pageid: page.id},
+        s.import_options,
+        (result) => {
+            imported(result).catch(displayError);
+        },
+        null,
+        s.import_options_submit,
+    ).catch(displayError);
 
-    return (
-        <div className="button-icon-with-text" onClick={openForm}>
-            <TransparentButton icon="fa-file-csv" title={s.import_options} className="mtmt-import-options" />
-            <p>{s.import_options}</p>
-        </div>
-    );
+    return <IconTextButton icon="fa-file-csv" text={s.import_options} onClick={openForm} className="mtmt-import-options" />;
 }
 
 /**
@@ -227,10 +210,7 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                 ))}
             </div>
 
-            <div className="button-icon-with-text" onClick={addOption}>
-                <TransparentButton icon="fa-plus" title={s.add_question_option} />
-                <p>{s.add_question_option}</p>
-            </div>
+            <IconTextButton icon="fa-plus" text={s.add_question_option} onClick={addOption} />
             <ImportOptions page={page} onImported={refresh} />
 
             <Divider />

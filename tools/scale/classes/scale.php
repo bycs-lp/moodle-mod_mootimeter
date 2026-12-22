@@ -340,6 +340,7 @@ class scale extends \mod_mootimeter\toolhelper {
                 array_values($response['values'])
             ),
             'createdAt' => $anonymous ? null : api_util::format_datetime($response['timecreated']),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate($response['timecreated']),
         ], array_values($responses));
     }
 

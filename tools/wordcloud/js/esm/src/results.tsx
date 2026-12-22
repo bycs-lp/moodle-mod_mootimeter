@@ -28,7 +28,7 @@ import {Loading} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {notifyFilterContentUpdated} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
-import {layoutCloud, type PlacedWord as PlacedCloudWord} from './cloudlayout';
+import {layoutCloud, seededRandom, type PlacedWord as PlacedCloudWord} from './cloudlayout';
 import {COMPONENT, type Word, type WordcloudResults} from './types';
 
 const MIN_FONT_SIZE = 16;
@@ -70,7 +70,7 @@ const layoutWords = (answers: Word[], width: number, height: number) => {
             text,
             count,
             multiplier: 1 + (RATIO - 1) * Math.pow(frequency, FREQUENCY_EXPONENT),
-            rotate: Math.random() > 0.8 ? -90 : 0,
+            rotate: seededRandom(text)() > 0.8 ? -90 : 0,
         };
     });
     const space = words.reduce((sum, word) => sum + word.text.length * CHAR_WIDTH * word.multiplier * word.multiplier, 0);

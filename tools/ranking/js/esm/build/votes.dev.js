@@ -38,7 +38,7 @@ function VoteButtons({ page, data, item, isModerator, refresh, onProblem }) {
         "aria-pressed": pressed,
         disabled: !page.submissionOpen || ownblocked || !pressed && left === 0,
         onClick: () => vote(value),
-        children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${value > 0 ? "fa-thumbs-up" : "fa-thumbs-down"} fa-light`, "aria-hidden": "true" }, void 0, false, {
+        children: /* @__PURE__ */ jsxDEV("i", { className: `icon fa ${value > 0 ? "fa-thumbs-up" : "fa-thumbs-down"}`, "aria-hidden": "true" }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/votes.tsx",
           lineNumber: 74,
           columnNumber: 17

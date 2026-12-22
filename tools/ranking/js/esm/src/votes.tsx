@@ -71,7 +71,7 @@ export function VoteButtons({page, data, item, isModerator, refresh, onProblem}:
                 disabled={!page.submissionOpen || ownblocked || (!pressed && left === 0)}
                 onClick={() => vote(value)}
             >
-                <i className={`icon fa ${value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'} fa-light`} aria-hidden="true"></i>
+                <i className={`icon fa ${value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'}`} aria-hidden="true"></i>
             </button>
         );
     };

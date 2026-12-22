@@ -23,14 +23,13 @@
  */
 
 import React, {useEffect, useRef, useState} from 'react';
-import {ApiError, post} from '@moodle/lms/mod_mootimeter/lib/api';
-import {Choice, FormattedHtml, Loading, Notification, QuestionHeader} from '@moodle/lms/mod_mootimeter/lib/components';
-import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {post} from '@moodle/lms/mod_mootimeter/lib/api';
+import {
+    Choice, FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton,
+} from '@moodle/lms/mod_mootimeter/lib/components';
+import {useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {componentOf, type QuizData} from './types';
-
-type Result = {success: boolean; message: string};
 
 /**
  * Lets participants select and submit answer options.
@@ -43,12 +42,14 @@ export default function Content({page, isModerator, settingsVersion, refresh}: T
         'submit_answer',
         'sendbutton_context_one_answers_possible',
         'sendbutton_context_more_answers_possible',
+        'sendbutton_context_max_answers',
         'enter_answeroption',
     ]);
     const m = useStrings('mod_mootimeter', ['notification_success_store_answer']);
     const data = useResource<QuizData>(componentOf(page), `/pages/${page.id}`, [settingsVersion]);
     const [selected, setSelected] = useState<number[]>([]);
-    const [result, setResult] = useState<Result | null>(null);
+    const [stored, setStored] = useState(false);
+    const submission = useSubmission(page.submissionOpen, page.closesAt);
     const initialised = useRef(false);
 
     // Take over the stored selection once, later reloads must not discard what the user is selecting.
@@ -67,7 +68,8 @@ export default function Content({page, isModerator, settingsVersion, refresh}: T
     const optionids = data.options.map((option) => option.id);
 
     const toggle = (optionid: number, checked: boolean) => {
-        setResult(null);
+        setStored(false);
+        submission.setProblem('');
         if (single) {
             setSelected(checked ? [optionid] : []);
         } else {
@@ -76,31 +78,24 @@ export default function Content({page, isModerator, settingsVersion, refresh}: T
     };
 
     const submit = async() => {
-        try {
-            await post(componentOf(page), `/pages/${page.id}/responses`, {
-                optionIds: selected.filter((id) => optionids.includes(id)),
-            });
-            setResult({success: true, message: m.notification_success_store_answer});
+        const sent = await submission.run(() => post(componentOf(page), `/pages/${page.id}/responses`, {
+            optionIds: selected.filter((id) => optionids.includes(id)),
+        }));
+        setStored(sent);
+        if (sent) {
             refresh();
-        } catch (error) {
-            if (error instanceof ApiError && [409, 422].includes(error.status)) {
-                setResult({success: false, message: error.message});
-            } else {
-                displayError(error);
-            }
         }
     };
+    let context = single ? s.sendbutton_context_one_answers_possible : s.sendbutton_context_more_answers_possible;
+    if (data.maxAnswers > 1) {
+        context = s.sendbutton_context_max_answers.replace('{$a}', String(data.maxAnswers));
+    }
 
     return (
         <div className="mootimeter-colcontent-preview mootimeter-width-s">
             <QuestionHeader page={page}>
-                {result && (
-                    <Notification
-                        type={result.success ? 'success' : 'warning'}
-                        icon={result.success ? 'fa-check' : 'fa-exclamation'}
-                        text={result.message}
-                    />
-                )}
+                {stored && <Notification type="success" icon="fa-check" text={m.notification_success_store_answer} />}
+                {submission.problem && <Notification type="warning" icon="fa-exclamation" text={submission.problem} />}
             </QuestionHeader>
 
             <div className="mootimeter-colcontent-preview-options filter_mathjaxloader_equation">
@@ -125,12 +120,8 @@ export default function Content({page, isModerator, settingsVersion, refresh}: T
 
             {page.submissionOpen && (
                 <div className="mootimeter-colcontent-preview-send">
-                    <button type="button" className="mootimeter-btn mootimeter-btn-full" onClick={submit}>
-                        {s.submit_answer}
-                    </button>
-                    <small>
-                        {single ? s.sendbutton_context_one_answers_possible : s.sendbutton_context_more_answers_possible}
-                    </small>
+                    <SubmitButton label={s.submit_answer} busy={submission.busy} onClick={submit} />
+                    <small>{context}</small>
                 </div>
             )}
         </div>

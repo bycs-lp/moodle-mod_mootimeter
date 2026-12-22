@@ -10,14 +10,23 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
  */
 import { useEffect, useRef, useState } from "react";
 import { getStrings } from "@moodle/lms/core/stringUtils";
-import { ApiError, get } from "./api";
-import { displayError } from "./moodle";
+import { ApiError, get, STATUS_NO_RESPONSE } from "./api";
+import { displayError, errorMessage } from "./moodle";
+const stringcache = /* @__PURE__ */ new Map();
 function useStrings(component, keys) {
-  const [strings, setStrings] = useState({});
+  const cached = /* @__PURE__ */ __name(() => Object.fromEntries(keys.flatMap((key) => {
+    const value = stringcache.get(`${component}/${key}`);
+    return value === void 0 ? [] : [[key, value]];
+  })), "cached");
+  const [strings, setStrings] = useState(cached);
   const keylist = keys.join(",");
   useEffect(() => {
     let active = true;
-    getStrings(keys.map((key) => ({ key, component }))).then((values) => active && setStrings(Object.fromEntries(keys.map((key, index) => [key, values[index]])))).catch(displayError);
+    if (keys.every((key) => stringcache.has(`${component}/${key}`))) {
+      setStrings(cached());
+      return void 0;
+    }
+    preloadStrings(component, keys).then(() => active && setStrings(cached())).catch(displayError);
     return () => {
       active = false;
     };
@@ -25,11 +34,32 @@ function useStrings(component, keys) {
   return new Proxy(strings, { get: /* @__PURE__ */ __name((target, key) => target[key] ?? "", "get") });
 }
 __name(useStrings, "useStrings");
+async function preloadStrings(component, keys) {
+  const missing = keys.filter((key) => !stringcache.has(`${component}/${key}`));
+  if (!missing.length) {
+    return;
+  }
+  const values = await getStrings(missing.map((key) => ({ key, component })));
+  missing.forEach((key, index) => stringcache.set(`${component}/${key}`, values[index]));
+}
+__name(preloadStrings, "preloadStrings");
+const inflight = /* @__PURE__ */ new Map();
+function getShared(component, path, version) {
+  const key = `${component}${path}#${version}`;
+  let promise = inflight.get(key);
+  if (!promise) {
+    promise = get(component, path).finally(() => inflight.delete(key));
+    inflight.set(key, promise);
+  }
+  return promise;
+}
+__name(getShared, "getShared");
 function useResource(component, path, deps) {
   const [data, setData] = useState(null);
+  const version = JSON.stringify(deps);
   useEffect(() => {
     let active = true;
-    get(component, path).then((resource) => active && setData(resource)).catch((error) => {
+    getShared(component, path, version).then((resource) => active && setData(resource)).catch((error) => {
       if (active && !(error instanceof ApiError && error.code === "pagelocked")) {
         displayError(error);
       }
@@ -37,7 +67,7 @@ function useResource(component, path, deps) {
     return () => {
       active = false;
     };
-  }, [component, path, ...deps]);
+  }, [component, path, version]);
   return data;
 }
 __name(useResource, "useResource");
@@ -80,10 +110,43 @@ function useCountdown(closesAt, offset, onExpired) {
   return remaining;
 }
 __name(useCountdown, "useCountdown");
+function useSubmission(submissionOpen, closesAt) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const sending = useRef(false);
+  useEffect(() => setProblem(""), [submissionOpen, closesAt]);
+  const run = /* @__PURE__ */ __name(async (send) => {
+    if (sending.current) {
+      return false;
+    }
+    sending.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      await send();
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && [STATUS_NO_RESPONSE, 409, 412, 422].includes(error.status)) {
+        setProblem(errorMessage(error));
+      } else {
+        displayError(error);
+      }
+      return false;
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }, "run");
+  return { busy, problem, setProblem, run };
+}
+__name(useSubmission, "useSubmission");
 export {
+  getShared,
+  preloadStrings,
   useCollection,
   useCountdown,
   useResource,
-  useStrings
+  useStrings,
+  useSubmission
 };
 //# sourceMappingURL=hooks.dev.js.map

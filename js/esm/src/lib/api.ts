@@ -51,19 +51,68 @@ export class ApiError extends Error {
     }
 }
 
+/** Status of requests that did not get any response, e.g. without network or after the timeout. */
+export const STATUS_NO_RESPONSE = 0;
+
+/** Milliseconds after which a request without response is aborted. */
+export const REQUEST_TIMEOUT = 20000;
+
+/** Options of a request. */
+export type RequestOptions = {
+    // Aborts the request, e.g. when the result is not needed anymore.
+    signal?: AbortSignal;
+    // Milliseconds after which the request is aborted.
+    timeout?: number;
+};
+
+// The entity tags of the pages as last received, sent with changes so that the server rejects outdated changes.
+const pageEtags = new Map<number, string>();
+
+/**
+ * Get the id of the page a path of the REST API belongs to.
+ *
+ * @param path
+ * @returns The page id, 0 if the path does not belong to a page.
+ */
+const pageIdOf = (path: string): number => Number(/^\/pages\/(\d+)(\/|\?|$)/.exec(path)?.[1] ?? 0);
+
+/**
+ * Forget the entity tag of a page, e.g. after it has been reloaded because somebody else changed it.
+ *
+ * @param pageId
+ */
+export const forgetPageEtag = (pageId: number): void => {
+    pageEtags.delete(pageId);
+};
+
 /**
  * Send a request to the REST API.
  *
- * State changing requests carry the session key, the API requires it for cookie authenticated requests.
+ * State changing requests carry the session key, the API requires it for cookie authenticated requests. Changes of a
+ * page carry the entity tag of the page as last loaded, so the server rejects changes based on an outdated page.
+ * Requests without a response within the timeout and requests without network are rejected with an ApiError with the
+ * status {@link STATUS_NO_RESPONSE}.
  *
  * @param method HTTP method.
  * @param component Frankenstyle component owning the resource.
  * @param path Path of the resource below the component.
  * @param body JSON body.
+ * @param options Further options.
  * @returns The JSON response, undefined for 204 responses.
  */
-export async function request<T>(method: Method, component: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(
+    method: Method,
+    component: string,
+    path: string,
+    body?: unknown,
+    options: RequestOptions = {},
+): Promise<T> {
     const pending = new Pending(`${component}:${method} ${path}`);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    options.signal?.addEventListener('abort', abort);
+    const timer = window.setTimeout(abort, options.timeout ?? REQUEST_TIMEOUT);
+    const pageid = pageIdOf(path);
     try {
         const headers: Record<string, string> = {'Accept': 'application/json, application/problem+json'};
         if (body !== undefined) {
@@ -72,21 +121,43 @@ export async function request<T>(method: Method, component: string, path: string
         if (method !== 'GET') {
             headers['X-Moodle-Sesskey'] = config.sesskey;
         }
-        const response = await fetch(`${config.apibase}/rest/v2/${component}${path}`, {
-            method,
-            headers,
-            credentials: 'same-origin',
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
+        if (['PATCH', 'PUT'].includes(method) && pageEtags.has(pageid)) {
+            headers['If-Match'] = pageEtags.get(pageid) as string;
+        }
+        let response: Response;
+        try {
+            response = await fetch(`${config.apibase}/rest/v2/${component}${path}`, {
+                method,
+                headers,
+                credentials: 'same-origin',
+                body: body === undefined ? undefined : JSON.stringify(body),
+                signal: controller.signal,
+            });
+        } catch (error) {
+            if (options.signal?.aborted) {
+                throw error;
+            }
+            // Without network or after the timeout fetch rejects without any response.
+            throw new ApiError(STATUS_NO_RESPONSE, {code: 'networkerror'}, String((error as Error)?.message ?? error));
+        }
+        const etag = response.headers.get('ETag');
+        if (pageid && etag) {
+            pageEtags.set(pageid, etag);
+        }
         if (response.status === 204) {
             return undefined as T;
         }
         const data = await response.json().catch(() => null);
         if (!response.ok) {
+            if (response.status === 412) {
+                forgetPageEtag(pageid);
+            }
             throw new ApiError(response.status, data, response.statusText);
         }
         return data as T;
     } finally {
+        window.clearTimeout(timer);
+        options.signal?.removeEventListener('abort', abort);
         pending.resolve();
     }
 }
@@ -96,9 +167,11 @@ export async function request<T>(method: Method, component: string, path: string
  *
  * @param component
  * @param path
+ * @param options
  * @returns The resource.
  */
-export const get = <T>(component: string, path: string): Promise<T> => request<T>('GET', component, path);
+export const get = <T>(component: string, path: string, options: RequestOptions = {}): Promise<T> =>
+    request<T>('GET', component, path, undefined, options);
 
 /**
  * Get all items of a collection, page by page.

@@ -63,7 +63,7 @@ export default function OverviewView({page, settingsVersion, answersVersion, ref
                             {row.votes.map((vote) => (
                                 <li key={vote.itemId}>
                                     <i
-                                        className={`icon fa ${vote.value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'} fa-light`}
+                                        className={`icon fa ${vote.value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'}`}
                                         title={vote.value > 0 ? t.voteup : t.votedown}
                                         aria-label={vote.value > 0 ? t.voteup : t.votedown}
                                     ></i>

@@ -82,7 +82,7 @@ function Countdown({closesAt, serverOffset, onExpired}: CountdownProps): React.J
 
     return (
         <div className={`mootimeter-countdown${remaining <= 10 ? ' mootimeter-countdown-ending' : ''}`}>
-            <i className="icon fa fa-clock-o fa-light" aria-hidden="true"></i>
+            <i className="icon fa fa-clock-o" aria-hidden="true"></i>
             <span className="visually-hidden">{s.countdown}</span>
             <span aria-hidden="true">{formatDuration(remaining)}</span>
             <span className="visually-hidden" aria-live="polite">{announcement}</span>
@@ -109,11 +109,12 @@ function ParticipationCounter({participation, groups, allowAllGroups, onGroup}: 
     ]);
     const c = useStrings('core', ['allparticipants', 'group']);
     const {answered, active, enrolled, groupId} = participation;
-    const percent = active ? Math.min(100, Math.round((answered / active) * 100)) : 0;
+    // Participants who answered and left count as well, so the share refers to all possible participants.
+    const percent = enrolled ? Math.min(100, Math.round((answered / enrolled) * 100)) : 0;
     const options = [...(allowAllGroups ? [{id: 0, name: c.allparticipants}] : []), ...groups];
 
     return (
-        <div className="mootimeter-participation" role="status" aria-label={s.participation}>
+        <div className="mootimeter-participation" aria-label={s.participation}>
             {options.length > 1 && (
                 <select
                     className="form-select form-select-sm w-auto"
@@ -124,9 +125,11 @@ function ParticipationCounter({participation, groups, allowAllGroups, onGroup}: 
                     {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
                 </select>
             )}
-            <span>{fill(s.participation_answered, {answered, active})}</span>
-            <span className="mootimeter-participation-enrolled">
-                · {fill(groupId ? s.participation_enrolled_group : s.participation_enrolled, enrolled)}
+            <span role="status">
+                <span>{fill(s.participation_answered, {answered, active})}</span>
+                <span className="mootimeter-participation-enrolled">
+                    {' · '}{fill(groupId ? s.participation_enrolled_group : s.participation_enrolled, enrolled)}
+                </span>
             </span>
             <div className="progress mootimeter-participation-progress" aria-hidden="true">
                 <div className="progress-bar" style={{width: `${percent}%`}}></div>

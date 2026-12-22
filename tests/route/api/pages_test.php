@@ -202,7 +202,8 @@ final class pages_test extends route_testcase {
         $this->assertSame('Other change', helper::get_tool_config($page, 'question'));
 
         $etag = $changed->getHeaderLine('ETag');
-        $this->assert_valid_response($this->api('PATCH', '/pages/' . $page->id, ['question' => 'Mine'], true, ['If-Match' => $etag]));
+        $response = $this->api('PATCH', '/pages/' . $page->id, ['question' => 'Mine'], true, ['If-Match' => $etag]);
+        $this->assert_valid_response($response);
         $this->assertSame('Mine', helper::get_tool_config($page, 'question'));
     }
 

@@ -27,6 +27,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addpage'] = 'Add page';
+$string['announce_pagesadded'] = 'A new page is available.';
+$string['announce_resultspublished'] = 'The results have been published.';
+$string['announce_submissionclosed'] = 'The submission has been closed.';
+$string['announce_submissionopened'] = 'The submission has been opened.';
 $string['anonymous_name'] = 'Anonymous';
 $string['anonymousmode'] = 'If checked, teachers can not view voters names.';
 $string['anonymousmode_desc'] = 'This setting can not be changed when answers exist! Whether somebody answered stays visible through the activity completion.';
@@ -109,7 +113,7 @@ $string['pagedeleted'] = 'This page has been deleted.';
 $string['pagelocked'] = 'This page has been locked.';
 $string['pagenotfound'] = 'The page {$a} does not exist.';
 $string['participation'] = 'Participation';
-$string['participation_answered'] = '{$a->answered} of {$a->active} active participants answered';
+$string['participation_answered'] = '{$a->answered} answered · {$a->active} online now';
 $string['participation_enrolled'] = '{$a} in the course';
 $string['participation_enrolled_group'] = '{$a} in the group';
 $string['participation_nogroup'] = 'You are not a member of a group, so the participation is not shown.';
@@ -149,3 +153,4 @@ $string['tooltip_fullscreen_expand'] = 'Expand to fullscreen';
 $string['tooltip_show_question_page'] = 'Show question page.';
 $string['tooltip_show_results_page'] = 'Show results page.';
 $string['unknowntool'] = 'The tool is not installed or not enabled.';
+$string['viewfailed'] = 'This view could not be shown. Please select the page again or reload the page.';

@@ -25,7 +25,7 @@
 import React from 'react';
 import {patch, put} from '@moodle/lms/mod_mootimeter/lib/api';
 import {
-    AnonymousModeSetting, CheckboxSetting, Loading, Notification, NumberSetting, TextSetting, TransparentButton,
+    AnonymousModeSetting, CheckboxSetting, IconTextButton, Loading, Notification, NumberSetting, TextSetting, TransparentButton,
 } from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {confirmDelete, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
@@ -113,10 +113,7 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                     </li>
                 ))}
             </ol>
-            <div className="button-icon-with-text mb-3" onClick={addStatement}>
-                <TransparentButton icon="fa-plus" title={s.addstatement} />
-                <p>{s.addstatement}</p>
-            </div>
+            <IconTextButton icon="fa-plus" text={s.addstatement} onClick={addStatement} className="mb-3" />
 
             <AnonymousModeSetting page={page} onStored={refresh} />
         </>

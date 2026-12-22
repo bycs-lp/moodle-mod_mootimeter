@@ -11,7 +11,28 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 import { useEffect, useRef } from "react";
 import { requireAsync } from "@moodle/lms/core/amd";
 const Chart = await requireAsync("core/chartjs");
-Chart.defaults.font.size = 25;
+const FONT_SIZE = 25;
+const withFontSize = /* @__PURE__ */ __name((config) => {
+  const font = { size: FONT_SIZE };
+  const options = config.options;
+  const plugins = options.plugins ?? {};
+  const scales = Object.fromEntries(["x", "y", ...Object.keys(options.scales ?? {})].map((axis) => {
+    const scale = options.scales?.[axis] ?? {};
+    return [axis, { ...scale, ticks: { ...scale.ticks ?? {}, font } }];
+  }));
+  return {
+    ...config,
+    options: {
+      ...config.options,
+      ...config.type === "pie" ? {} : { scales },
+      plugins: {
+        ...plugins,
+        legend: { ...plugins.legend, labels: { ...plugins.legend?.labels ?? {}, font } },
+        tooltip: { ...plugins.tooltip, titleFont: font, bodyFont: font }
+      }
+    }
+  };
+}, "withFontSize");
 function useChart(canvas, config) {
   const chart = useRef(null);
   const key = JSON.stringify(config);
@@ -22,12 +43,12 @@ function useChart(canvas, config) {
     const current = chart.current;
     if (current && current.canvas === canvas.current && current.config.type === config.type) {
       current.data = config.data;
-      current.options = config.options;
+      current.options = withFontSize(config).options;
       current.update("none");
       return;
     }
     current?.destroy();
-    chart.current = new Chart(canvas.current, config);
+    chart.current = new Chart(canvas.current, withFontSize(config));
   }, [key]);
   useEffect(() => () => chart.current?.destroy(), []);
 }

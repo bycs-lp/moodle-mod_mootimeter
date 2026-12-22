@@ -253,6 +253,26 @@ function collideRects<T extends CloudWord>(a: Tag<T>, b: Bounds): boolean {
 }
 
 /**
+ * Get a pseudo-random number generator seeded by a text, so a word gets the same random values in every layout.
+ *
+ * @param text
+ * @returns Function returning numbers between 0 (inclusive) and 1 (exclusive).
+ */
+export function seededRandom(text: string): () => number {
+    // FNV-1a hash of the text as seed of the mulberry32 generator.
+    let seed = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+        seed = Math.imul(seed ^ text.charCodeAt(i), 16777619);
+    }
+    return () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/**
  * Archimedean spiral the words move along until they find a free place.
  *
  * @param width
@@ -304,12 +324,12 @@ export function layoutCloud<T extends CloudWord>(
         let bounds: Bounds | null = null;
         let i = -1;
 
-        const place = (tag: Tag<T>): boolean => {
+        const place = (tag: Tag<T>, random: () => number): boolean => {
             const startx = tag.x;
             const starty = tag.y;
             const maxdelta = Math.sqrt(width * width + height * height);
             const spiral = archimedeanSpiral(width, height);
-            const dt = Math.random() < 0.5 ? 1 : -1;
+            const dt = random() < 0.5 ? 1 : -1;
             let t = -dt;
             for (;;) {
                 t += dt;
@@ -351,10 +371,12 @@ export function layoutCloud<T extends CloudWord>(
             const start = Date.now();
             while (Date.now() - start < 50 && ++i < data.length && !state.stopped) {
                 const d = data[i];
-                d.x = (width * (Math.random() + 0.5)) >> 1;
-                d.y = (height * (Math.random() + 0.5)) >> 1;
+                // The random values depend on the word only, so a new answer does not shuffle the whole cloud.
+                const random = seededRandom(d.text);
+                d.x = (width * (random() + 0.5)) >> 1;
+                d.y = (height * (random() + 0.5)) >> 1;
                 cloudSprite(contextandratio, data, i, font);
-                if (d.hasText && place(d)) {
+                if (d.hasText && place(d, random)) {
                     if (bounds) {
                         cloudBounds(bounds, d);
                     } else {

@@ -24,7 +24,7 @@ function Settings({ page, refresh }) {
     ).catch(displayError);
   }, "edit");
   return /* @__PURE__ */ jsxDEV("button", { type: "button", className: "mootimeter-btn mootimeter-btn-full", onClick: edit, children: [
-    /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-pencil fa-light", "aria-hidden": "true" }, void 0, false, {
+    /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-pencil", "aria-hidden": "true" }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/info/js/esm/src/settings.tsx",
       lineNumber: 52,
       columnNumber: 13

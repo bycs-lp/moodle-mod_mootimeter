@@ -14,7 +14,7 @@ import { getString } from "@moodle/lms/core/stringUtils";
 import { Loading } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { notifyFilterContentUpdated } from "@moodle/lms/mod_mootimeter/lib/moodle";
-import { layoutCloud } from "./cloudlayout";
+import { layoutCloud, seededRandom } from "./cloudlayout";
 import { COMPONENT } from "./types";
 const MIN_FONT_SIZE = 16;
 const RATIO = 4;
@@ -39,7 +39,7 @@ const layoutWords = /* @__PURE__ */ __name((answers, width, height) => {
       text,
       count,
       multiplier: 1 + (RATIO - 1) * Math.pow(frequency, FREQUENCY_EXPONENT),
-      rotate: Math.random() > 0.8 ? -90 : 0
+      rotate: seededRandom(text)() > 0.8 ? -90 : 0
     };
   });
   const space = words.reduce((sum, word) => sum + word.text.length * CHAR_WIDTH * word.multiplier * word.multiplier, 0);

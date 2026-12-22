@@ -99,6 +99,8 @@ export type PageInfo = {
     submissionOpen: boolean;
     closesAt: string | null;
     countdownDefaultSeconds: number;
+    // Whether the default countdown waits for the first participant, who starts it by registering a view.
+    countdownArmed: boolean;
     autoPublishResults: boolean;
     participationVisible: boolean;
     components: ToolComponents;

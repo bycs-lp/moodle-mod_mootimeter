@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import React, {useState, type ReactNode} from 'react';
+import React, {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {COMPONENT, move} from './types';
 
@@ -47,13 +47,30 @@ export default function Sortable<T>(props: SortableProps<T>): React.JSX.Element 
     const [dragged, setDragged] = useState<number | null>(null);
     const [over, setOver] = useState<number | null>(null);
     const [announcement, setAnnouncement] = useState('');
+    const list = useRef<HTMLOListElement>(null);
+    // The button to focus after a move: the moved entry keeps the focus, also if it reached an end of the list.
+    const [focus, setFocus] = useState<{key: number; direction: 'up' | 'down'} | null>(null);
 
-    const moveTo = (from: number, to: number) => {
+    useEffect(() => {
+        if (!focus || !list.current) {
+            return;
+        }
+        const buttons = list.current.querySelectorAll<HTMLButtonElement>(`[data-key="${focus.key}"] button[data-direction]`);
+        const preferred = Array.from(buttons).find((button) => button.dataset.direction === focus.direction);
+        const target = preferred && !preferred.disabled ? preferred : Array.from(buttons).find((button) => !button.disabled);
+        target?.focus();
+        setFocus(null);
+    }, [focus, items]);
+
+    const moveTo = (from: number, to: number, direction?: 'up' | 'down') => {
         if (to < 0 || to >= items.length || from === to) {
             return;
         }
         onChange(move(items, from, to));
         setAnnouncement(s.movedto.replace('{$a->item}', labelOf(items[from])).replace('{$a->position}', String(to + 1)));
+        if (direction) {
+            setFocus({key: keyOf(items[from]), direction});
+        }
     };
     const classesOf = (index: number) => {
         const classes = ['mootimetertool-ranking-entry'];
@@ -75,10 +92,11 @@ export default function Sortable<T>(props: SortableProps<T>): React.JSX.Element 
 
     return (
         <>
-            <ol className="mootimetertool-ranking-list list-unstyled" data-region="sortable">
+            <ol className="mootimetertool-ranking-list list-unstyled" data-region="sortable" ref={list}>
                 {items.map((item, index) => (
                     <li
                         key={keyOf(item)}
+                        data-key={keyOf(item)}
                         className={classesOf(index)}
                         draggable={!disabled}
                         onDragStart={(e) => {
@@ -102,7 +120,7 @@ export default function Sortable<T>(props: SortableProps<T>): React.JSX.Element 
                     >
                         <span className="mootimetertool-ranking-place" aria-hidden="true">{index + 1}</span>
                         {!disabled && (
-                            <i className="icon fa fa-grip-vertical fa-light mootimetertool-ranking-handle" aria-hidden="true"></i>
+                            <i className="icon fa fa-grip-vertical mootimetertool-ranking-handle" aria-hidden="true"></i>
                         )}
                         <span className="mootimetertool-ranking-text">{render(item, index)}</span>
                         {!disabled && (
@@ -113,9 +131,10 @@ export default function Sortable<T>(props: SortableProps<T>): React.JSX.Element 
                                     title={s.moveup}
                                     aria-label={`${s.moveup}: ${labelOf(item)}`}
                                     disabled={index === 0}
-                                    onClick={() => moveTo(index, index - 1)}
+                                    data-direction="up"
+                                    onClick={() => moveTo(index, index - 1, 'up')}
                                 >
-                                    <i className="icon fa fa-arrow-up fa-light" aria-hidden="true"></i>
+                                    <i className="icon fa fa-arrow-up" aria-hidden="true"></i>
                                 </button>
                                 <button
                                     type="button"
@@ -123,9 +142,10 @@ export default function Sortable<T>(props: SortableProps<T>): React.JSX.Element 
                                     title={s.movedown}
                                     aria-label={`${s.movedown}: ${labelOf(item)}`}
                                     disabled={index === items.length - 1}
-                                    onClick={() => moveTo(index, index + 1)}
+                                    data-direction="down"
+                                    onClick={() => moveTo(index, index + 1, 'down')}
                                 >
-                                    <i className="icon fa fa-arrow-down fa-light" aria-hidden="true"></i>
+                                    <i className="icon fa fa-arrow-down" aria-hidden="true"></i>
                                 </button>
                             </span>
                         )}

@@ -13,6 +13,7 @@ import { patch, put } from "@moodle/lms/mod_mootimeter/lib/api";
 import {
   AnonymousModeSetting,
   CheckboxSetting,
+  IconTextButton,
   Loading,
   Notification,
   NumberSetting,
@@ -168,25 +169,14 @@ function Settings({ page, settingsVersion, refresh }) {
       lineNumber: 96,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV("div", { className: "button-icon-with-text mb-3", onClick: addStatement, children: [
-      /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-plus", title: s.addstatement }, void 0, false, {
-        fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 117,
-        columnNumber: 17
-      }, this),
-      /* @__PURE__ */ jsxDEV("p", { children: s.addstatement }, void 0, false, {
-        fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 118,
-        columnNumber: 17
-      }, this)
-    ] }, void 0, true, {
+    /* @__PURE__ */ jsxDEV(IconTextButton, { icon: "fa-plus", text: s.addstatement, onClick: addStatement, className: "mb-3" }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
       lineNumber: 116,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(AnonymousModeSetting, { page, onStored: refresh }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 121,
+      lineNumber: 118,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {

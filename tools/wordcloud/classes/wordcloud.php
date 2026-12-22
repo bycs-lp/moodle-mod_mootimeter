@@ -239,6 +239,7 @@ class wordcloud extends \mod_mootimeter\toolhelper {
             'text' => (string) $answer->answer,
             'fullName' => $names[(int) $answer->usermodified],
             'createdAt' => $anonymous ? null : api_util::format_datetime((int) $answer->timecreated),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate((int) $answer->timecreated),
         ], array_values($answers));
     }
 

@@ -93,7 +93,7 @@ function Votes({question, s, votable, votesPerQuestion, canVote, allowOwnVotes, 
                     disabled={Boolean(blocked) || question.myWeight >= votesPerQuestion}
                     onClick={() => onVote?.(question, question.myWeight + 1)}
                 >
-                    <i className="icon fa fa-caret-up fa-light" aria-hidden="true"></i>
+                    <i className="icon fa fa-caret-up" aria-hidden="true"></i>
                 </button>
             )}
             {votable && !multiple && (
@@ -106,7 +106,7 @@ function Votes({question, s, votable, votesPerQuestion, canVote, allowOwnVotes, 
                     disabled={closed || (Boolean(blocked) && question.myWeight === 0)}
                     onClick={() => onVote?.(question, question.myWeight ? 0 : 1)}
                 >
-                    <i className="icon fa fa-thumbs-up fa-light" aria-hidden="true"></i>
+                    <i className="icon fa fa-thumbs-up" aria-hidden="true"></i>
                 </button>
             )}
             <span className="mootimetertool-qanda-votecount" data-region="votes">{question.votes}</span>
@@ -119,7 +119,7 @@ function Votes({question, s, votable, votesPerQuestion, canVote, allowOwnVotes, 
                     disabled={closed || question.myWeight === 0}
                     onClick={() => onVote?.(question, question.myWeight - 1)}
                 >
-                    <i className="icon fa fa-caret-down fa-light" aria-hidden="true"></i>
+                    <i className="icon fa fa-caret-down" aria-hidden="true"></i>
                 </button>
             )}
             {multiple && question.myWeight > 0 && (

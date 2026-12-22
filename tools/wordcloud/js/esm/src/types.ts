@@ -29,6 +29,7 @@ export type Answer = {
     text: string;
     fullName: string;
     createdAt: string | null;
+    createdAtText: string | null;
 };
 
 export type WordcloudData = {

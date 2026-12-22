@@ -525,6 +525,7 @@ class qanda extends \mod_mootimeter\toolhelper {
             'pinned' => !empty($question->pinned),
             'fullName' => $names[(int) $question->usermodified],
             'createdAt' => $anonymous ? null : api_util::format_datetime((int) $question->timecreated),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate((int) $question->timecreated),
         ], array_values($questions));
     }
 

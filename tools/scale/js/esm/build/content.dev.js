@@ -10,10 +10,10 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import { useEffect, useId, useState } from "react";
-import { ApiError, post } from "@moodle/lms/mod_mootimeter/lib/api";
-import { FormattedHtml, Loading, Notification, QuestionHeader } from "@moodle/lms/mod_mootimeter/lib/components";
-import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
-import { addToast, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
+import { post } from "@moodle/lms/mod_mootimeter/lib/api";
+import { FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton } from "@moodle/lms/mod_mootimeter/lib/components";
+import { useResource, useStrings, useSubmission } from "@moodle/lms/mod_mootimeter/lib/hooks";
+import { addToast } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import { COMPONENT, scaleValues } from "./types";
 const MAX_LABELLED_VALUES = 11;
 function Slider({ data, statement, value, disabled, onChange }) {
@@ -119,7 +119,7 @@ function Content({ page, isModerator, settingsVersion, answersVersion, refresh }
   const s = useStrings(COMPONENT, ["submit", "submitted", "allstatementsrequired"]);
   const data = useResource(COMPONENT, `/pages/${page.id}`, [settingsVersion, isModerator ? answersVersion : 0]);
   const [values, setValues] = useState({});
-  const [problem, setProblem] = useState("");
+  const submission = useSubmission(page.submissionOpen, page.closesAt);
   const own = JSON.stringify(data?.ownValues ?? []);
   useEffect(() => {
     setValues(Object.fromEntries((data?.ownValues ?? []).map((rating) => [rating.statementId, rating.value])));
@@ -135,29 +135,22 @@ function Content({ page, isModerator, settingsVersion, answersVersion, refresh }
   const complete = data.requireAll ? rated.length === data.statements.length : rated.length > 0;
   const submit = /* @__PURE__ */ __name(async (e) => {
     e.preventDefault();
-    try {
-      await post(COMPONENT, `/pages/${page.id}/responses`, {
-        values: rated.map((statement) => ({ statementId: statement.id, value: values[statement.id] }))
-      });
-      setProblem("");
+    const sent = await submission.run(() => post(COMPONENT, `/pages/${page.id}/responses`, {
+      values: rated.map((statement) => ({ statementId: statement.id, value: values[statement.id] }))
+    }));
+    if (sent) {
       addToast(s.submitted);
       refresh();
-    } catch (error) {
-      if (error instanceof ApiError && [409, 422].includes(error.status)) {
-        setProblem(error.message);
-      } else {
-        displayError(error);
-      }
     }
   }, "submit");
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-colcontent-preview mootimeter-width-m", children: [
-    /* @__PURE__ */ jsxDEV(QuestionHeader, { page, children: problem && /* @__PURE__ */ jsxDEV(Notification, { type: "warning", icon: "fa-exclamation", text: problem }, void 0, false, {
+    /* @__PURE__ */ jsxDEV(QuestionHeader, { page, children: submission.problem && /* @__PURE__ */ jsxDEV(Notification, { type: "warning", icon: "fa-exclamation", text: submission.problem }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-      lineNumber: 146,
-      columnNumber: 29
+      lineNumber: 139,
+      columnNumber: 40
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-      lineNumber: 145,
+      lineNumber: 138,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("form", { onSubmit: submit, className: "mootimetertool-scale", children: [
@@ -174,7 +167,7 @@ function Content({ page, isModerator, settingsVersion, answersVersion, refresh }
         false,
         {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-          lineNumber: 150,
+          lineNumber: 143,
           columnNumber: 21
         },
         this
@@ -182,27 +175,27 @@ function Content({ page, isModerator, settingsVersion, answersVersion, refresh }
       page.submissionOpen && /* @__PURE__ */ jsxDEV(Fragment, { children: [
         data.requireAll && !complete && /* @__PURE__ */ jsxDEV("p", { className: "text-body-secondary", children: s.allstatementsrequired }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-          lineNumber: 161,
+          lineNumber: 154,
           columnNumber: 58
         }, this),
-        /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "mootimeter-btn mootimeter-btn-full", disabled: !complete, children: s.submit }, void 0, false, {
+        /* @__PURE__ */ jsxDEV(SubmitButton, { label: s.submit, busy: submission.busy, disabled: !complete }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-          lineNumber: 162,
+          lineNumber: 155,
           columnNumber: 25
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-        lineNumber: 160,
+        lineNumber: 153,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-      lineNumber: 148,
+      lineNumber: 141,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/scale/js/esm/src/content.tsx",
-    lineNumber: 144,
+    lineNumber: 137,
     columnNumber: 9
   }, this);
 }
