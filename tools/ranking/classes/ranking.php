@@ -282,6 +282,31 @@ class ranking extends \mod_mootimeter\toolhelper {
     }
 
     /**
+     * Restrict responses to the visible statements. Sorted rankings are renumbered, so the places refer to the
+     * visible list; votes keep their values.
+     *
+     * @param \stdClass $page
+     * @param array[] $responses see {@see self::get_responses()}
+     * @param \stdClass[] $visible visible statements keyed by id
+     * @return array[] the responses, keys are preserved
+     */
+    protected function restrict_responses(\stdClass $page, array $responses, array $visible): array {
+        $sorted = $this->get_method($page) === self::METHOD_ORDER;
+        return array_map(function (array $response) use ($visible, $sorted): array {
+            $response['itemids'] = array_values(array_filter($response['itemids'], fn(int $id): bool => isset($visible[$id])));
+            if ($sorted) {
+                $response['values'] = [];
+                foreach ($response['itemids'] as $index => $id) {
+                    $response['values'][$id] = $index + 1;
+                }
+            } else {
+                $response['values'] = array_intersect_key($response['values'], $visible);
+            }
+            return $response;
+        }, $responses);
+    }
+
+    /**
      * Get a statement of a page.
      *
      * @param \stdClass $page
@@ -897,11 +922,7 @@ class ranking extends \mod_mootimeter\toolhelper {
         $visible = $this->get_visible_items($page, $access);
         $solution = $revealcorrect ? array_map('intval', array_keys($visible)) : null;
         $exportid = fn(int $itemid): int => $this->export_item_id($access, $itemid);
-        $responses = array_map(function (array $response) use ($visible): array {
-            $response['itemids'] = array_values(array_filter($response['itemids'], fn(int $id): bool => isset($visible[$id])));
-            $response['values'] = array_intersect_key($response['values'], $visible);
-            return $response;
-        }, $responses);
+        $responses = $this->restrict_responses($page, $responses, $visible);
         return array_map(fn(array $response): array => [
             'id' => $this->export_response_id($page, $response['id']),
             'fullName' => $names[$response['userid']],
@@ -977,12 +998,9 @@ class ranking extends \mod_mootimeter\toolhelper {
         $solution = $this->uses_correct_order($page) ? array_map('intval', array_keys($items)) : null;
         $positions = array_fill_keys(array_keys($items), []);
         $fullycorrect = 0;
-        foreach ($responses as $response) {
+        // A participant of several groups may have ranked statements of a group the user does not see.
+        foreach ($this->restrict_responses($page, $responses, $items) as $response) {
             foreach ($response['itemids'] as $index => $itemid) {
-                if (!isset($positions[$itemid])) {
-                    // A participant of several groups ranked a statement of a group the user does not see.
-                    continue;
-                }
                 $positions[$itemid][] = $index + 1;
             }
             if ($solution !== null && $response['itemids'] === $solution) {

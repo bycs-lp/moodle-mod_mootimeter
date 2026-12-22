@@ -499,9 +499,12 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @throws validation_exception
      */
     public function replace_response(\stdClass $page, array $response, array $optionids): array {
-        $optionids = $this->validate_selection($page, $optionids);
-        $this->write_response($page, $response['userid'], $optionids);
-        return $this->get_response_of_user($page, $response['userid']);
+        // Options deleted while the request waits for the lock must not be stored.
+        return self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $response, $optionids): array {
+            $optionids = $this->validate_selection($page, $optionids);
+            $this->write_response($page, $response['userid'], $optionids);
+            return $this->get_response_of_user($page, $response['userid']);
+        });
     }
 
     /**

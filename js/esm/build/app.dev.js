@@ -323,9 +323,30 @@ function App(props) {
     reloadPages();
   });
   useEffect(() => {
-    if (page && !isModerator && page.countdownArmed) {
-      post("mod_mootimeter", `/pages/${page.id}/views`).then(refresh).catch(displayError);
+    if (!page || isModerator || !page.countdownArmed) {
+      return void 0;
     }
+    let active = true;
+    let timer;
+    const register = /* @__PURE__ */ __name((attempt) => {
+      post("mod_mootimeter", `/pages/${page.id}/views`).then(() => active && refresh()).catch((error) => {
+        if (!active) {
+          return;
+        }
+        const transient = !(error instanceof ApiError) || [STATUS_NO_RESPONSE, 409].includes(error.status);
+        if (transient) {
+          const delay = Math.min(MAX_BACKOFF_INTERVAL, 1e3 * 2 ** attempt);
+          timer = window.setTimeout(() => register(attempt + 1), delay);
+        } else {
+          displayError(error);
+        }
+      });
+    }, "register");
+    register(0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [page?.id, page?.countdownArmed]);
   const previous = useRef(null);
   useEffect(() => {
@@ -429,17 +450,17 @@ function App(props) {
             false,
             {
               fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-              lineNumber: 556,
+              lineNumber: 580,
               columnNumber: 29
             },
             this
           ) : /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 565,
+            lineNumber: 589,
             columnNumber: 29
           }, this) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 554,
+            lineNumber: 578,
             columnNumber: 21
           }, this),
           settings.show && toolprops && /* @__PURE__ */ jsxDEV("div", { className: "mootimetercol mootimetercoledit", id: "mootimeter-col-settings", "data-mootimeter-editing": true, children: /* @__PURE__ */ jsxDEV(ErrorBoundary, { resetKey: `settings-${pageId}`, children: /* @__PURE__ */ jsxDEV(
@@ -458,27 +479,27 @@ function App(props) {
             false,
             {
               fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-              lineNumber: 570,
+              lineNumber: 594,
               columnNumber: 33
             },
             this
           ) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 569,
+            lineNumber: 593,
             columnNumber: 29
           }, this) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 568,
+            lineNumber: 592,
             columnNumber: 25
           }, this),
           settings.toggle && /* @__PURE__ */ jsxDEV(SettingsToggle, { open: settingsOpen, onToggle: () => setSettingsOpen(!settingsOpen) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 585,
+            lineNumber: 609,
             columnNumber: 25
           }, this)
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-          lineNumber: 553,
+          lineNumber: 577,
           columnNumber: 17
         }, this),
         /* @__PURE__ */ jsxDEV("div", { className: "mootimetercol mootimetercolcontent", children: [
@@ -496,7 +517,7 @@ function App(props) {
               false,
               {
                 fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-                lineNumber: 590,
+                lineNumber: 614,
                 columnNumber: 25
               },
               this
@@ -518,19 +539,19 @@ function App(props) {
               false,
               {
                 fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-                lineNumber: 597,
+                lineNumber: 621,
                 columnNumber: 60
               },
               this
             )
           ] }, void 0, true, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 589,
+            lineNumber: 613,
             columnNumber: 55
           }, this),
           /* @__PURE__ */ jsxDEV("div", { className: "visually-hidden", "aria-live": "polite", children: announcement }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 609,
+            lineNumber: 633,
             columnNumber: 21
           }, this),
           /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-content-wrapper", id: "mootimeter-pagecontent", children: /* @__PURE__ */ jsxDEV(
@@ -550,23 +571,23 @@ function App(props) {
             false,
             {
               fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-              lineNumber: 611,
+              lineNumber: 635,
               columnNumber: 25
             },
             this
           ) }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-            lineNumber: 610,
+            lineNumber: 634,
             columnNumber: 21
           }, this)
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-          lineNumber: 588,
+          lineNumber: 612,
           columnNumber: 17
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-        lineNumber: 552,
+        lineNumber: 576,
         columnNumber: 13
       }, this)
     },
@@ -574,7 +595,7 @@ function App(props) {
     false,
     {
       fileName: "public/mod/mootimeter/js/esm/src/app.tsx",
-      lineNumber: 548,
+      lineNumber: 572,
       columnNumber: 9
     },
     this

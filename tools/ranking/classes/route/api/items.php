@@ -300,17 +300,20 @@ class items {
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
         $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
-        if (!$access->ismoderator) {
-            if (empty($item->suggested) || (int) $item->usermodified !== (int) $USER->id) {
-                throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
-            }
-            $access->require_submission_open_for_participants();
-            if ($ranking->get_phase($mootimeterpage) !== ranking::PHASE_COLLECT) {
-                throw new conflict_exception('notcollecting', 'mootimetertool_ranking');
-            }
+        if (!$access->ismoderator && (empty($item->suggested) || (int) $item->usermodified !== (int) $USER->id)) {
+            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
         }
 
-        $delete = fn() => $ranking->delete_item($mootimeterpage, $item);
+        // The state is checked while holding the lock, the moderator may close the submission meanwhile.
+        $delete = function () use ($access, $ranking, $mootimeterpage, $item): void {
+            if (!$access->ismoderator) {
+                $access->require_submission_open_for_participants();
+                if ($ranking->get_phase($mootimeterpage) !== ranking::PHASE_COLLECT) {
+                    throw new conflict_exception('notcollecting', 'mootimetertool_ranking');
+                }
+            }
+            $ranking->delete_item($mootimeterpage, $item);
+        };
         api_util::change_page($request, $mootimeterpage, $delete, $access->ismoderator);
 
         return api_util::no_content($response, $mootimeterpage);

@@ -110,9 +110,11 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
         if ($sesskey) {
             $headers[header_sesskey::NAME] = sesskey();
         }
-        return $this->process_api_request(
+        // Newer cores add the session key in process_api_request() to every state changing request.
+        return $this->process_request(
             method: $method,
             path: $path,
+            prefix: \core\router\route_loader_interface::ROUTE_GROUP_API,
             headers: $headers,
             body: $body === null ? null : Utils::streamFor(json_encode($body)),
         );

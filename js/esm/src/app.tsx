@@ -443,9 +443,33 @@ export default function App(props: AppProps): React.JSX.Element {
 
     // The first participant showing the page starts its default countdown.
     useEffect(() => {
-        if (page && !isModerator && page.countdownArmed) {
-            post<PageInfo>('mod_mootimeter', `/pages/${page.id}/views`).then(refresh).catch(displayError);
+        if (!page || isModerator || !page.countdownArmed) {
+            return undefined;
         }
+        let active = true;
+        let timer: number | undefined;
+        // Transient failures are retried less and less often until the page changes.
+        const register = (attempt: number) => {
+            post<PageInfo>('mod_mootimeter', `/pages/${page.id}/views`)
+                .then(() => active && refresh())
+                .catch((error) => {
+                    if (!active) {
+                        return;
+                    }
+                    const transient = !(error instanceof ApiError) || [STATUS_NO_RESPONSE, 409].includes(error.status);
+                    if (transient) {
+                        const delay = Math.min(MAX_BACKOFF_INTERVAL, 1000 * 2 ** attempt);
+                        timer = window.setTimeout(() => register(attempt + 1), delay);
+                    } else {
+                        displayError(error);
+                    }
+                });
+        };
+        register(0);
+        return () => {
+            active = false;
+            window.clearTimeout(timer);
+        };
     }, [page?.id, page?.countdownArmed]);
 
     // Announce changes of the teacher that matter to participants, background updates do not move the focus.
