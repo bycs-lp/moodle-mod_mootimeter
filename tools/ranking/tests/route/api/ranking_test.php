@@ -149,7 +149,7 @@ final class ranking_test extends route_testcase {
     }
 
     /**
-     * Participants can withdraw their own ranking, also after leaving a group whose suggestion they ranked.
+     * Participants keep and can withdraw their own ranking, also after leaving a group whose suggestion they ranked.
      */
     public function test_delete_own_response_after_group_change(): void {
         global $DB;
@@ -166,6 +166,8 @@ final class ranking_test extends route_testcase {
         );
         groups_remove_member($other, $this->student->id);
 
+        $own = $this->payload($this->api('GET', $this->path . '/responses/' . $created['id']));
+        $this->assertCount(2, $own['itemIds']);
         $this->assertSame(204, $this->api('DELETE', $this->path . '/responses/' . $created['id'])->getStatusCode());
     }
 

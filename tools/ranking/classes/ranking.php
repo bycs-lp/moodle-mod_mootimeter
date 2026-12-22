@@ -920,6 +920,8 @@ class ranking extends \mod_mootimeter\toolhelper {
      * @return array[]
      */
     public function export_responses(access $access, array $responses): array {
+        global $USER;
+
         $page = $access->get_page();
         $names = $this->get_participant_names($page, array_column($responses, 'userid'));
         // The time of anonymous rankings could be matched with the completion times of the participants.
@@ -929,7 +931,17 @@ class ranking extends \mod_mootimeter\toolhelper {
         $visible = $this->get_visible_items($page, $access);
         $solution = $revealcorrect ? array_map('intval', array_keys($visible)) : null;
         $exportid = fn(int $itemid): int => $this->export_item_id($access, $itemid);
-        $responses = $this->restrict_responses($page, $responses, $visible);
+        // Authors keep their whole ranking, also after changing the group.
+        $all = $this->get_items($page);
+        $restricted = [];
+        foreach ($responses as $key => $response) {
+            $restricted += $this->restrict_responses(
+                $page,
+                [$key => $response],
+                $response['userid'] === (int) $USER->id ? $all : $visible
+            );
+        }
+        $responses = $restricted;
         return array_map(fn(array $response): array => [
             'id' => $this->export_response_id($page, $response['id']),
             'fullName' => $names[$response['userid']],
