@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {ApiError, get, patch, remove, STATUS_NO_RESPONSE} from '../src/lib/api';
+import {ApiError, get, getPageEtag, patch, put, remove, request, STATUS_NO_RESPONSE} from '../src/lib/api';
 
 jest.mock('@moodle/lms/core/config', () => ({
     __esModule: true,
@@ -114,6 +114,40 @@ describe('request', () => {
             'end first',
             'start https://example.com/api/rest/v2/mod_mootimeter/pages/8/second',
         ]);
+    });
+
+    it('sends the entity tag a draft is based on instead of the newest one', async() => {
+        const fetch = jest.fn()
+            .mockReturnValueOnce(respond(200, {}, {ETag: '"1"'}))
+            .mockReturnValueOnce(respond(204, null, {ETag: '"2"'}))
+            .mockReturnValueOnce(respond(412, {detail: 'Changed', code: 'pagechanged'}));
+        global.fetch = fetch;
+
+        await get('mootimetertool_scale', '/pages/9');
+        const draft = getPageEtag(9);
+        await put('mootimetertool_scale', '/pages/9/statements', {items: []}, {ifMatch: draft});
+        await put('mootimetertool_scale', '/pages/9/statements', {items: []}, {ifMatch: draft}).catch(() => null);
+
+        expect(fetch.mock.calls[2][1].headers['If-Match']).toBe('"1"');
+        expect(getPageEtag(9)).toBe('"2"');
+    });
+
+    it('does not send changes aborted while waiting for the earlier changes of the page', async() => {
+        const fetch = jest.fn((url: string, init: RequestInit) => (init.signal?.aborted
+            ? Promise.reject(new DOMException('Aborted', 'AbortError'))
+            : respond(204, null)));
+        global.fetch = fetch as unknown as typeof global.fetch;
+        const controller = new AbortController();
+
+        const first = remove('mod_mootimeter', '/pages/10/first');
+        const second = request('DELETE', 'mod_mootimeter', '/pages/10/second', undefined, {signal: controller.signal})
+            .catch((e) => e);
+        controller.abort();
+        await first;
+        const error = await second;
+
+        expect(error).toBeInstanceOf(DOMException);
+        expect(fetch.mock.calls[1][1].signal?.aborted).toBe(true);
     });
 
     it('aborts requests without response after the timeout', async() => {

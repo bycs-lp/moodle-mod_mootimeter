@@ -104,13 +104,16 @@ function CorrectOrderModal({ pageId, items, onChanged, close }) {
       onChanged();
       close();
     } catch (error) {
+      if (error instanceof ApiError && error.status === 412) {
+        close();
+      }
       displayError(error);
     }
   }, "save");
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimetertool-ranking-modal", children: [
     /* @__PURE__ */ jsxDEV("p", { children: s.correctorder_undefined }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 123,
+      lineNumber: 127,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(
@@ -126,7 +129,7 @@ function CorrectOrderModal({ pageId, items, onChanged, close }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-        lineNumber: 124,
+        lineNumber: 128,
         columnNumber: 13
       },
       this
@@ -134,22 +137,22 @@ function CorrectOrderModal({ pageId, items, onChanged, close }) {
     /* @__PURE__ */ jsxDEV("div", { className: "d-flex justify-content-end gap-2 mt-3", children: [
       /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-secondary", onClick: close, children: c.cancel }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-        lineNumber: 132,
+        lineNumber: 136,
         columnNumber: 17
       }, this),
       /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-primary", onClick: save, children: s.savecorrectorder }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-        lineNumber: 133,
+        lineNumber: 137,
         columnNumber: 17
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 131,
+      lineNumber: 135,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-    lineNumber: 122,
+    lineNumber: 126,
     columnNumber: 9
   }, this);
 }

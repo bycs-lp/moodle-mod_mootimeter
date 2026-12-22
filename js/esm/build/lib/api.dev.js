@@ -72,6 +72,9 @@ async function send(method, component, path, body, options) {
   const controller = new AbortController();
   const abort = /* @__PURE__ */ __name(() => controller.abort(), "abort");
   options.signal?.addEventListener("abort", abort);
+  if (options.signal?.aborted) {
+    abort();
+  }
   const timer = window.setTimeout(abort, options.timeout ?? REQUEST_TIMEOUT);
   try {
     const headers = { "Accept": "application/json, application/problem+json" };

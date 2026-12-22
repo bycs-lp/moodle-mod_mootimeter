@@ -192,6 +192,10 @@ async function send<T>(
     const controller = new AbortController();
     const abort = () => controller.abort();
     options.signal?.addEventListener('abort', abort);
+    if (options.signal?.aborted) {
+        // Aborted while waiting for the earlier changes of the page, the event has been dispatched already.
+        abort();
+    }
     const timer = window.setTimeout(abort, options.timeout ?? REQUEST_TIMEOUT);
     try {
         const headers: Record<string, string> = {'Accept': 'application/json, application/problem+json'};

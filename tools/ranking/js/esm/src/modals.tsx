@@ -114,6 +114,10 @@ export function CorrectOrderModal({pageId, items, onChanged, close}: CorrectOrde
             onChanged();
             close();
         } catch (error) {
+            if (error instanceof ApiError && error.status === 412) {
+                // The draft is based on outdated statements, the dialog is opened again with the reloaded ones.
+                close();
+            }
             displayError(error);
         }
     };
