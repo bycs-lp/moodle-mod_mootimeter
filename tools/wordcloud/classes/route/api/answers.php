@@ -27,7 +27,6 @@ use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
-use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\local\access;
 use mod_mootimeter\route\api_util;
 use mod_mootimeter\route\schema\collection;
@@ -55,17 +54,11 @@ class answers {
      * @param access $access
      * @param ServerRequestInterface $request
      * @return \stdClass
-     * @throws forbidden_exception
+     * @throws \mod_mootimeter\exception\forbidden_exception
      */
     protected static function get_accessible_answer(access $access, ServerRequestInterface $request): \stdClass {
-        global $USER;
-
-        $wordcloud = new wordcloud();
-        $answer = $wordcloud->get_answer_by_exported_id($access->get_page(), (int) $request->getAttribute('answerId'));
-        // Guests share one account, so an answer of a guest belongs to no single guest.
-        if (!$access->ismoderator && ((int) $answer->usermodified !== (int) $USER->id || isguestuser())) {
-            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
-        }
+        $answer = (new wordcloud())->get_answer_by_exported_id($access->get_page(), (int) $request->getAttribute('answerId'));
+        api_util::require_own_or_moderator($access, (int) $answer->usermodified);
         return $answer;
     }
 
@@ -117,18 +110,10 @@ class answers {
             $answers = array_filter($answers, fn(\stdClass $answer): bool => \core_text::strtolower($answer->answer) === $text);
         }
         $items = $wordcloud->export_answers($mootimeterpage, $answers);
-        if ($wordcloud->is_anonymous($mootimeterpage)) {
-            // The requested order is ignored, it could reveal the order of submission.
-            $items = $wordcloud->order_anonymously($mootimeterpage, $items, fn(array $item): int => $item['id']);
-            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
-        }
+        $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'text' => 'text', 'id' => 'id'];
 
         return new payload_response(
-            payload: api_util::collection(
-                $request,
-                $items,
-                ['createdat' => 'createdAt', 'fullname' => 'fullName', 'text' => 'text', 'id' => 'id']
-            ),
+            payload: api_util::answer_collection($request, $wordcloud, $mootimeterpage, $items, $sortfields),
             request: $request,
             response: $response,
         );

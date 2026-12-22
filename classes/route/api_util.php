@@ -23,6 +23,8 @@ use core\router\util;
 use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\exception\precondition_failed_exception;
 use mod_mootimeter\helper;
+use mod_mootimeter\local\access;
+use mod_mootimeter\toolhelper;
 use mod_mootimeter\route\parameters\header_if_match;
 use mod_mootimeter\route\parameters\header_sesskey;
 use Psr\Http\Message\ResponseInterface;
@@ -94,6 +96,50 @@ final class api_util {
      */
     public static function with_page_etag(ResponseInterface $response, \stdClass $page): ResponseInterface {
         return $response->withHeader('ETag', self::get_page_etag($page));
+    }
+
+    /**
+     * Get a collection of the answers or responses of a page.
+     *
+     * In the anonymous mode the requested sort order is ignored and the items get a pseudo-random order, the order of
+     * submission must stay hidden.
+     *
+     * @param ServerRequestInterface $request
+     * @param toolhelper $tool
+     * @param \stdClass $page
+     * @param array[] $items exported answers or responses with the key id
+     * @param array $sortfields sort field of the request => key of the items
+     * @return array see {@see self::collection()}
+     */
+    public static function answer_collection(
+        ServerRequestInterface $request,
+        toolhelper $tool,
+        \stdClass $page,
+        array $items,
+        array $sortfields,
+    ): array {
+        if ($tool->is_anonymous($page)) {
+            $items = $tool->order_anonymously($page, $items, fn(array $item): int => $item['id']);
+            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
+        }
+        return self::collection($request, $items, $sortfields);
+    }
+
+    /**
+     * Require that the current user may access an answer: moderators every answer, participants their own.
+     *
+     * Guests share one account, so an answer of a guest belongs to no single guest.
+     *
+     * @param access $access
+     * @param int $userid author of the answer
+     * @throws forbidden_exception
+     */
+    public static function require_own_or_moderator(access $access, int $userid): void {
+        global $USER;
+
+        if (!$access->ismoderator && ($userid !== (int) $USER->id || isguestuser())) {
+            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
+        }
     }
 
     /**

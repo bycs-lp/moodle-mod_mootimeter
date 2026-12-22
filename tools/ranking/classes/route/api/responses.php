@@ -26,7 +26,6 @@ use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
-use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\local\access;
 use mod_mootimeter\route\api_util;
 use mod_mootimeter\route\schema\collection;
@@ -55,15 +54,11 @@ class responses {
      * @param access $access
      * @param ServerRequestInterface $request
      * @return array
-     * @throws forbidden_exception
+     * @throws \mod_mootimeter\exception\forbidden_exception
      */
     protected static function get_accessible_response(access $access, ServerRequestInterface $request): array {
-        global $USER;
-
         $response = (new ranking())->get_response($access->get_page(), (int) $request->getAttribute('responseId'));
-        if (!$access->ismoderator && $response['userid'] !== (int) $USER->id) {
-            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
-        }
+        api_util::require_own_or_moderator($access, $response['userid']);
         return $response;
     }
 
@@ -105,14 +100,10 @@ class responses {
         $ranking = new ranking();
 
         $items = $ranking->export_responses($access, $ranking->get_responses($mootimeterpage));
-        if ($ranking->is_anonymous($mootimeterpage)) {
-            // The requested order is ignored, it could reveal the order of submission.
-            $items = $ranking->order_anonymously($mootimeterpage, $items, fn(array $item): int => $item['id']);
-            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
-        }
+        $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id'];
 
         return new payload_response(
-            payload: api_util::collection($request, $items, ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id']),
+            payload: api_util::answer_collection($request, $ranking, $mootimeterpage, $items, $sortfields),
             request: $request,
             response: $response,
         );
