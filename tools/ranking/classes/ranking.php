@@ -633,8 +633,29 @@ class ranking extends \mod_mootimeter\toolhelper {
      * @throws conflict_exception|validation_exception
      */
     public function vote(\stdClass $page, \stdClass $item, int $value, bool $ismoderator = false): void {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        self::with_lock(
+            self::page_lock_key((int) $page->id),
+            function () use ($page, $item, $value, $ismoderator): void {
+                $this->vote_locked($page, $item, $value, $ismoderator);
+            },
+        );
+    }
+
+    /**
+     * See {@see self::vote()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $item
+     * @param int $value 1 for up, -1 for down, 0 to withdraw the vote
+     * @param bool $ismoderator moderators may always vote for their own statements
+     * @throws conflict_exception|validation_exception
+     */
+    protected function vote_locked(\stdClass $page, \stdClass $item, int $value, bool $ismoderator = false): void {
         global $DB, $USER;
 
+        // The statement may have been deleted while the request waited for the lock.
+        $item = $this->get_item($page, (int) $item->id);
         $this->require_ranking_open($page, self::METHOD_VOTES);
         if (!in_array($value, [-1, 0, 1], true)) {
             throw new validation_exception('invalidvote', 'mootimetertool_ranking', null, [
@@ -872,8 +893,15 @@ class ranking extends \mod_mootimeter\toolhelper {
         // The time of anonymous rankings could be matched with the completion times of the participants.
         $anonymous = $this->is_anonymous($page);
         $revealcorrect = $this->uses_correct_order($page) && $this->can_view_results($page, $access->ismoderator);
-        $solution = $revealcorrect ? array_map('intval', array_keys($this->get_items($page))) : null;
+        // In separate groups the statements suggested in other groups stay hidden, also inside the responses.
+        $visible = $this->get_visible_items($page, $access);
+        $solution = $revealcorrect ? array_map('intval', array_keys($visible)) : null;
         $exportid = fn(int $itemid): int => $this->export_item_id($access, $itemid);
+        $responses = array_map(function (array $response) use ($visible): array {
+            $response['itemids'] = array_values(array_filter($response['itemids'], fn(int $id): bool => isset($visible[$id])));
+            $response['values'] = array_intersect_key($response['values'], $visible);
+            return $response;
+        }, $responses);
         return array_map(fn(array $response): array => [
             'id' => $this->export_response_id($page, $response['id']),
             'fullName' => $names[$response['userid']],

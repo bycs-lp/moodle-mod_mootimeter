@@ -87,10 +87,12 @@ class pages {
         \stdClass $mootimeterpage,
     ): payload_response {
         $access = access::for_tool_page($mootimeterpage, static::TOOL);
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: static::get_tool()->export_page_data($access),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 
@@ -153,10 +155,12 @@ class pages {
             fn() => static::get_tool()->update_settings($mootimeterpage, api_util::get_body($request)),
         );
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: static::get_tool()->export_page_data($access),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 

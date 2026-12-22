@@ -68,6 +68,12 @@ export type RequestOptions = {
 // The entity tags of the pages as last received, sent with changes so that the server rejects outdated changes.
 const pageEtags = new Map<number, string>();
 
+// Pages whose change has been rejected because somebody else changed them, they are reloaded.
+const conflicted = new Set<number>();
+
+/** Event dispatched on the document after a change has been rejected with 412, detail is the page id. */
+export const PAGE_CHANGED_EVENT = 'mod_mootimeter:pagechanged';
+
 // The last change of each page, changes of a page are sent one after the other so each carries the newest entity tag.
 const pageWrites = new Map<number, Promise<unknown>>();
 
@@ -75,9 +81,13 @@ const pageWrites = new Map<number, Promise<unknown>>();
  * Whether the user is editing a field of the settings: entity tags of background reloads must not replace the one the
  * draft is based on, otherwise saving the draft would overwrite the change of somebody else without notice.
  *
- * @returns Whether a field of the settings has the focus.
+ * @returns Whether an input field of the settings has the focus, buttons do not hold a draft.
  */
-const isEditing = (): boolean => Boolean(document.activeElement?.closest('[data-mootimeter-editing]'));
+const isEditing = (): boolean => {
+    const field = document.activeElement;
+    const input = field?.matches('input, textarea, select, [contenteditable="true"]');
+    return Boolean(input && field?.closest('[data-mootimeter-editing]'));
+};
 
 /**
  * Get the id of the page a path of the REST API belongs to.
@@ -126,6 +136,28 @@ export function request<T>(
     const result = previous.catch(() => undefined).then(() => send<T>(method, component, path, body, options));
     pageWrites.set(pageid, result);
     return result;
+}
+
+/**
+ * Remember the entity tag of a page from a response and report conflicts.
+ *
+ * After a 412 the old entity tag is kept until the page has been reloaded, so a retry stays conditional. The reload
+ * after the conflict takes the new one, also while the user keeps the focus in the field.
+ *
+ * @param pageid
+ * @param method
+ * @param response
+ */
+function trackEtag(pageid: number, method: Method, response: Response): void {
+    const etag = response.headers.get('ETag');
+    if (etag && (method !== 'GET' || !isEditing() || conflicted.has(pageid))) {
+        pageEtags.set(pageid, etag);
+        conflicted.delete(pageid);
+    }
+    if (response.status === 412) {
+        conflicted.add(pageid);
+        document.dispatchEvent(new CustomEvent(PAGE_CHANGED_EVENT, {detail: pageid}));
+    }
 }
 
 /**
@@ -181,10 +213,8 @@ async function send<T>(
             // Without network or after the timeout fetch rejects without any response.
             throw new ApiError(STATUS_NO_RESPONSE, {code: 'networkerror'}, String((error as Error)?.message ?? error));
         }
-        const etag = response.headers.get('ETag');
-        // After a 412 the old entity tag is kept until the page has been reloaded, so a retry stays conditional.
-        if (pageid && etag && (method !== 'GET' || !isEditing())) {
-            pageEtags.set(pageid, etag);
+        if (pageid) {
+            trackEtag(pageid, method, response);
         }
         if (response.status === 204) {
             return undefined as T;

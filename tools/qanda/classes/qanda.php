@@ -313,6 +313,22 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @throws conflict_exception|validation_exception
      */
     public function submit_question(\stdClass $page, string $text): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->submit_question_locked($page, $text),
+        );
+    }
+
+    /**
+     * See {@see self::submit_question()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param string $text
+     * @return \stdClass the new question
+     * @throws conflict_exception|validation_exception
+     */
+    protected function submit_question_locked(\stdClass $page, string $text): \stdClass {
         global $USER;
 
         $this->require_submission_open($page);
@@ -350,8 +366,28 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @throws conflict_exception|validation_exception
      */
     public function vote(\stdClass $page, \stdClass $question, int $weight, bool $ismoderator = false): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->vote_locked($page, $question, $weight, $ismoderator),
+        );
+    }
+
+    /**
+     * See {@see self::vote()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $question
+     * @param int $weight 0 to withdraw the votes
+     * @param bool $ismoderator moderators may always vote for their own questions
+     * @return \stdClass the question with the new number of votes
+     * @throws conflict_exception|validation_exception
+     */
+    protected function vote_locked(\stdClass $page, \stdClass $question, int $weight, bool $ismoderator = false): \stdClass {
         global $DB, $USER;
 
+        // The question may have been changed or deleted while the request waited for the lock.
+        $question = $this->get_question($page, (int) $question->id);
         $this->require_submission_open($page);
         $settings = $this->get_settings($page);
         if ($weight < 0 || $weight > $settings['votesPerQuestion']) {
@@ -450,6 +486,23 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @throws validation_exception
      */
     public function update_question(\stdClass $page, \stdClass $question, array $changes): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->update_question_locked($page, $question, $changes),
+        );
+    }
+
+    /**
+     * See {@see self::update_question()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $question
+     * @param array $changes with the optional keys text, answered, hidden and pinned
+     * @return \stdClass the changed question
+     * @throws validation_exception
+     */
+    protected function update_question_locked(\stdClass $page, \stdClass $question, array $changes): \stdClass {
         global $DB;
 
         $record = (object) ['id' => $question->id, 'timemodified' => self::now()];
@@ -478,6 +531,22 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @param \stdClass $question
      */
     public function delete_question(\stdClass $page, \stdClass $question): void {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        self::with_lock(
+            self::page_lock_key((int) $page->id),
+            function () use ($page, $question): void {
+                $this->delete_question_locked($page, $question);
+            },
+        );
+    }
+
+    /**
+     * See {@see self::delete_question()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $question
+     */
+    protected function delete_question_locked(\stdClass $page, \stdClass $question): void {
         global $DB;
 
         $transaction = $DB->start_delegated_transaction();

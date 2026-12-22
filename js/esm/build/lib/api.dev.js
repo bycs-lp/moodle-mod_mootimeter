@@ -30,8 +30,14 @@ class ApiError extends Error {
 const STATUS_NO_RESPONSE = 0;
 const REQUEST_TIMEOUT = 2e4;
 const pageEtags = /* @__PURE__ */ new Map();
+const conflicted = /* @__PURE__ */ new Set();
+const PAGE_CHANGED_EVENT = "mod_mootimeter:pagechanged";
 const pageWrites = /* @__PURE__ */ new Map();
-const isEditing = /* @__PURE__ */ __name(() => Boolean(document.activeElement?.closest("[data-mootimeter-editing]")), "isEditing");
+const isEditing = /* @__PURE__ */ __name(() => {
+  const field = document.activeElement;
+  const input = field?.matches('input, textarea, select, [contenteditable="true"]');
+  return Boolean(input && field?.closest("[data-mootimeter-editing]"));
+}, "isEditing");
 const pageIdOf = /* @__PURE__ */ __name((path) => Number(/^\/pages\/(\d+)(\/|\?|$)/.exec(path)?.[1] ?? 0), "pageIdOf");
 const forgetPageEtag = /* @__PURE__ */ __name((pageId) => {
   pageEtags.delete(pageId);
@@ -47,6 +53,18 @@ function request(method, component, path, body, options = {}) {
   return result;
 }
 __name(request, "request");
+function trackEtag(pageid, method, response) {
+  const etag = response.headers.get("ETag");
+  if (etag && (method !== "GET" || !isEditing() || conflicted.has(pageid))) {
+    pageEtags.set(pageid, etag);
+    conflicted.delete(pageid);
+  }
+  if (response.status === 412) {
+    conflicted.add(pageid);
+    document.dispatchEvent(new CustomEvent(PAGE_CHANGED_EVENT, { detail: pageid }));
+  }
+}
+__name(trackEtag, "trackEtag");
 async function send(method, component, path, body, options) {
   const pageid = pageIdOf(path);
   const pending = new Pending(`${component}:${method} ${path}`);
@@ -82,9 +100,8 @@ async function send(method, component, path, body, options) {
       }
       throw new ApiError(STATUS_NO_RESPONSE, { code: "networkerror" }, String(error?.message ?? error));
     }
-    const etag = response.headers.get("ETag");
-    if (pageid && etag && (method !== "GET" || !isEditing())) {
-      pageEtags.set(pageid, etag);
+    if (pageid) {
+      trackEtag(pageid, method, response);
     }
     if (response.status === 204) {
       return void 0;
@@ -124,6 +141,7 @@ const patch = /* @__PURE__ */ __name((component, path, body) => request("PATCH",
 const remove = /* @__PURE__ */ __name((component, path) => request("DELETE", component, path), "remove");
 export {
   ApiError,
+  PAGE_CHANGED_EVENT,
   REQUEST_TIMEOUT,
   STATUS_NO_RESPONSE,
   forgetPageEtag,

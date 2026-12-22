@@ -658,6 +658,10 @@ class helper {
             throw new conflict_exception('busy', 'mod_mootimeter');
         }
         self::$heldlocks[$resource] = true;
+        if (str_starts_with($resource, 'page_')) {
+            // Another request may have changed the settings while this one waited, the checks must see the new values.
+            self::forget_tool_configs((int) substr($resource, 5));
+        }
         try {
             return $callback();
         } finally {

@@ -318,10 +318,12 @@ class options {
             array_key_exists('isCorrect', $body) ? (bool) $body['isCorrect'] : null,
         ));
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: $tool->export_option($mootimeterpage, $option, $access),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 

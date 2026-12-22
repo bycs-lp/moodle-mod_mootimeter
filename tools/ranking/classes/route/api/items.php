@@ -128,10 +128,12 @@ class items {
             $access->ismoderator,
         );
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response->withStatus(201), $mootimeterpage);
         return new payload_response(
             payload: self::export($item, $access),
             request: $request,
-            response: api_util::with_page_etag($response->withStatus(201), $mootimeterpage),
+            response: $response,
         );
     }
 
@@ -190,10 +192,12 @@ class items {
 
         $item = api_util::change_page($request, $mootimeterpage, fn() => $ranking->update_item($mootimeterpage, $item, $text));
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: self::export($item, $access),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 

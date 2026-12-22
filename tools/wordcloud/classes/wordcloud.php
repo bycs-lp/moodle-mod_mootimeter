@@ -123,6 +123,22 @@ class wordcloud extends \mod_mootimeter\toolhelper {
      * @throws validation_exception|conflict_exception
      */
     public function submit_answer(\stdClass $page, string $text): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->submit_answer_locked($page, $text),
+        );
+    }
+
+    /**
+     * See {@see self::submit_answer()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param string $text
+     * @return \stdClass the new answer
+     * @throws validation_exception|conflict_exception
+     */
+    protected function submit_answer_locked(\stdClass $page, string $text): \stdClass {
         global $DB, $USER;
 
         $this->require_submission_open($page);

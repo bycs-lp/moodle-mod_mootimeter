@@ -325,7 +325,9 @@ class questions {
         }
         $qanda = new qanda();
 
-        $question = $qanda->update_question($mootimeterpage, $question, $changes);
+        $qanda->update_question($mootimeterpage, $question, $changes);
+        // Reloaded with the votes of the groups the user may see, the stored sum contains all groups.
+        $question = static::get_visible_question($access, $request);
 
         return new payload_response(
             payload: $qanda->export_questions($access, [$question])[0],
@@ -430,15 +432,16 @@ class questions {
         $access = access::for_tool_page($mootimeterpage, 'qanda');
         $qanda = new qanda();
 
-        $question = $qanda->vote(
+        $qanda->vote(
             $mootimeterpage,
             static::get_visible_question($access, $request),
             (int) (api_util::get_body($request)['weight'] ?? 0),
             $access->ismoderator
         );
 
+        // Reloaded with the votes of the groups the user may see, the stored sum contains all groups.
         return new payload_response(
-            payload: $qanda->export_questions($access, [$question])[0],
+            payload: $qanda->export_questions($access, [static::get_visible_question($access, $request)])[0],
             request: $request,
             response: $response,
         );

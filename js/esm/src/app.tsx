@@ -26,7 +26,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {getString} from '@moodle/lms/core/stringUtils';
 import AddPage from './addpage';
 import ContentMenu from './contentmenu';
-import {ApiError, forgetPageEtag, get, getAll, patch, post, STATUS_NO_RESPONSE} from './lib/api';
+import {ApiError, forgetPageEtag, get, getAll, PAGE_CHANGED_EVENT, patch, post, STATUS_NO_RESPONSE} from './lib/api';
 import {ErrorBoundary, Loading} from './lib/components';
 import {preloadStrings, useStrings} from './lib/hooks';
 import {addToast, displayError, EDIT_MODE_SET_EVENT, enableEditMode, preloadErrorHandling} from './lib/moodle';
@@ -379,6 +379,12 @@ export default function App(props: AppProps): React.JSX.Element {
         document.addEventListener(EDIT_MODE_SET_EVENT, listener);
         return () => document.removeEventListener(EDIT_MODE_SET_EVENT, listener);
     }, []);
+
+    // A change has been rejected because somebody else changed the page: reload it, so the next save is based on it.
+    useEffect(() => {
+        document.addEventListener(PAGE_CHANGED_EVENT, refresh);
+        return () => document.removeEventListener(PAGE_CHANGED_EVENT, refresh);
+    }, [refresh]);
 
     const [groupId, setGroupId] = useGroup(props);
     const {updates, serverOffset} = useUpdates(cmId, pageId, groupId, props.refreshInterval);

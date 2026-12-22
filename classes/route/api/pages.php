@@ -72,10 +72,12 @@ class pages {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: exporter::export_page(access::for_page($mootimeterpage)),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 
@@ -151,10 +153,12 @@ class pages {
             api_util::get_body($request),
         ));
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: exporter::export_page(access::for_page($helper->get_page($mootimeterpage->id))),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 
@@ -197,10 +201,12 @@ class pages {
             $helper->start_default_countdown($mootimeterpage);
         }
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: exporter::export_page(access::for_page($helper->get_page($mootimeterpage->id))),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 

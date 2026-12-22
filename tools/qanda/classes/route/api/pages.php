@@ -73,10 +73,12 @@ class pages {
         \stdClass $mootimeterpage,
     ): payload_response {
         $access = access::for_tool_page($mootimeterpage, 'qanda');
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: (new qanda())->export_page_data($access),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 
@@ -135,10 +137,12 @@ class pages {
         $settings = api_util::get_body($request);
         api_util::change_page($request, $mootimeterpage, fn() => $qanda->update_settings($mootimeterpage, $settings));
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: $qanda->export_page_data($access),
             request: $request,
-            response: api_util::with_page_etag($response, $mootimeterpage),
+            response: $response,
         );
     }
 
