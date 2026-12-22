@@ -55,14 +55,20 @@ class responses {
      * @param ServerRequestInterface $request
      * @return array
      * @throws \mod_mootimeter\exception\forbidden_exception
-     * @throws \mod_mootimeter\exception\not_found_exception if the response only ranks statements the user can not see
+     * @throws \mod_mootimeter\exception\not_found_exception if the response of somebody else only ranks statements the
+     *         user can not see
      */
     protected static function get_accessible_response(access $access, ServerRequestInterface $request): array {
+        global $USER;
+
         $ranking = new ranking();
         $responseid = (int) $request->getAttribute('responseId');
         $response = $ranking->get_response($access->get_page(), $responseid);
         api_util::require_own_or_moderator($access, $response['userid']);
-        if (!array_intersect($response['itemids'], array_keys($ranking->get_visible_items($access->get_page(), $access)))) {
+        // Own rankings stay accessible, also after the participant changed the group.
+        $own = $response['userid'] === (int) $USER->id;
+        $visible = array_keys($ranking->get_visible_items($access->get_page(), $access));
+        if (!$own && !array_intersect($response['itemids'], $visible)) {
             throw new \mod_mootimeter\exception\not_found_exception('responsenotfound', 'mootimetertool_ranking', $responseid);
         }
         return $response;
@@ -257,14 +263,18 @@ class responses {
 
         // Resolved and checked under the lock: the submission may be closed and statements may be added meanwhile.
         api_util::change_page($request, $mootimeterpage, function () use ($access, $ranking, $mootimeterpage, $request): void {
+            global $USER;
+
             $userid = static::get_accessible_response($access, $request)['userid'];
             $access->require_submission_open_for_participants();
             $stored = $ranking->get_responses($mootimeterpage)[$userid] ?? null;
             if (!$stored) {
                 return;
             }
-            // The ranking is deleted as a whole, also the votes for suggestions of groups the user can not see.
-            if (array_diff($stored['itemids'], array_keys($ranking->get_visible_items($mootimeterpage, $access)))) {
+            // The ranking is deleted as a whole, also the votes for suggestions of groups the user can not see. Participants
+            // may always withdraw their own ranking, also after changing the group.
+            $visible = array_keys($ranking->get_visible_items($mootimeterpage, $access));
+            if ($userid !== (int) $USER->id && array_diff($stored['itemids'], $visible)) {
                 throw new \mod_mootimeter\exception\forbidden_exception(
                     'nopermissions',
                     'error',

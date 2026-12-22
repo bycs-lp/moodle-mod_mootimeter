@@ -149,6 +149,27 @@ final class ranking_test extends route_testcase {
     }
 
     /**
+     * Participants can withdraw their own ranking, also after leaving a group whose suggestion they ranked.
+     */
+    public function test_delete_own_response_after_group_change(): void {
+        global $DB;
+
+        $this->setup_groups();
+        $this->setUser($this->student);
+        $ids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
+        $created = $this->payload($this->api('POST', $this->path . '/responses', ['itemIds' => $ids]));
+        $other = $DB->get_field_sql(
+            "SELECT g.id FROM {groups} g JOIN {groups_members} gm ON gm.groupid = g.id
+              WHERE g.courseid = :courseid AND gm.userid = :userid ORDER BY g.id DESC",
+            ['courseid' => $this->course->id, 'userid' => $this->student->id],
+            IGNORE_MULTIPLE
+        );
+        groups_remove_member($other, $this->student->id);
+
+        $this->assertSame(204, $this->api('DELETE', $this->path . '/responses/' . $created['id'])->getStatusCode());
+    }
+
+    /**
      * Votes only for suggestions of another group are hidden from the moderator of a group: no response, no count.
      */
     public function test_response_with_hidden_votes_only(): void {
