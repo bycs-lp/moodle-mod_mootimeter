@@ -71,6 +71,7 @@ $string['noupvotesleft'] = 'You have no up votes left.';
 $string['ownitem'] = 'You can not vote for your own statement.';
 $string['phase'] = 'Phase';
 $string['phase_collect'] = 'Phase 1: participants suggest statements.';
+$string['phase_needitems'] = 'At least two statements are needed to start the ranking.';
 $string['phase_rank'] = 'Phase 2: participants rank the statements.';
 $string['phasetoggle'] = 'Ranking phase';
 $string['phasetoggle_collect'] = 'Phase 1: Collect';

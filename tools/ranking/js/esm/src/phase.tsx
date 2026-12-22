@@ -23,7 +23,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import React from 'react';
+import React, {useId} from 'react';
 import {Switch} from '@moodlehq/design-system';
 import {patch} from '@moodle/lms/mod_mootimeter/lib/api';
 import {useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
@@ -47,6 +47,15 @@ const canSwitch = ({page, data}: PhaseProps): boolean =>
     !page.hasAnswers && (data.phase === 'rank' || data.items.length > 1);
 
 /**
+ * Whether the ranking can not be started yet because there are less than two statements.
+ *
+ * @param {PhaseProps} props
+ * @returns {boolean}
+ */
+const needsItems = ({page, data}: PhaseProps): boolean =>
+    !page.hasAnswers && data.phase === 'collect' && data.items.length < 2;
+
+/**
  * Switch the phase.
  *
  * @param {PhaseProps} props
@@ -64,11 +73,14 @@ const switchPhase = ({page, data, refresh}: PhaseProps): void => {
  * @returns {React.JSX.Element|null}
  */
 export function PhaseToggle(props: PhaseProps): React.JSX.Element | null {
-    const s = useStrings(COMPONENT, ['phasetoggle', 'phasetoggle_collect', 'phasetoggle_rank']);
+    const s = useStrings(COMPONENT, ['phasetoggle', 'phasetoggle_collect', 'phasetoggle_rank', 'phase_needitems']);
+    const hintId = useId();
     if (props.data.source !== 'participants') {
         return null;
     }
     const ranking = props.data.phase === 'rank';
+    // A disabled switch without a reason looks broken.
+    const hint = needsItems(props);
     return (
         <div className="mootimetertool-ranking-phasetoggle" data-region="phasetoggle">
             <span className={ranking ? '' : 'active'} aria-hidden="true">{s.phasetoggle_collect}</span>
@@ -77,9 +89,11 @@ export function PhaseToggle(props: PhaseProps): React.JSX.Element | null {
                 hideLabel
                 checked={ranking}
                 disabled={!canSwitch(props)}
+                aria-describedby={hint ? hintId : undefined}
                 onChange={() => switchPhase(props)}
             />
             <span className={ranking ? 'active' : ''} aria-hidden="true">{s.phasetoggle_rank}</span>
+            {hint && <span id={hintId} className="mootimetertool-ranking-phasehint">{s.phase_needitems}</span>}
         </div>
     );
 }
@@ -91,7 +105,8 @@ export function PhaseToggle(props: PhaseProps): React.JSX.Element | null {
  * @returns {React.JSX.Element}
  */
 export function PhaseButton(props: PhaseProps): React.JSX.Element {
-    const s = useStrings(COMPONENT, ['phase_collect', 'phase_rank', 'startranking', 'startcollecting']);
+    const s = useStrings(COMPONENT, ['phase_collect', 'phase_rank', 'startranking', 'startcollecting', 'phase_needitems']);
+    const hintId = useId();
     const collecting = props.data.phase === 'collect';
     return (
         <div data-region="phase">
@@ -101,11 +116,13 @@ export function PhaseButton(props: PhaseProps): React.JSX.Element {
                     type="button"
                     className="mootimeter-btn mootimeter-btn-full"
                     disabled={!canSwitch(props)}
+                    aria-describedby={needsItems(props) ? hintId : undefined}
                     onClick={() => switchPhase(props)}
                 >
                     {collecting ? s.startranking : s.startcollecting}
                 </button>
             )}
+            {needsItems(props) && <p id={hintId} className="small mt-1 mb-0">{s.phase_needitems}</p>}
         </div>
     );
 }
