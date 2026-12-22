@@ -111,10 +111,10 @@ class responses {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
         $tool = static::get_tool();
 
-        $responses = $tool->get_responses($mootimeterpage);
+        $responses = $access->filter_visible($tool->get_responses($mootimeterpage), fn(array $item): int => $item['userid']);
         $optionid = (int) ($request->getQueryParams()['optionid'] ?? 0);
         if ($optionid) {
             $responses = array_filter($responses, fn(array $item): bool => in_array($optionid, $item['optionids'], true));

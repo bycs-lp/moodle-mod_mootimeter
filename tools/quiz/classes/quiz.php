@@ -466,6 +466,21 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @throws validation_exception|conflict_exception
      */
     public function submit_response(\stdClass $page, array $optionids): array {
+        // Statements or options deleted at the same time must not invalidate the checked submission.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): array => $this->submit_response_locked($page, $optionids),
+        );
+    }
+
+    /**
+     * Validate and store a submission, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param array $optionids
+     * @return array the stored response
+     */
+    protected function submit_response_locked(\stdClass $page, array $optionids): array {
         global $USER;
 
         $this->require_submission_open($page);
@@ -498,7 +513,7 @@ class quiz extends \mod_mootimeter\toolhelper {
      */
     protected function write_response(\stdClass $page, int $userid, array $optionids): void {
         // Parallel submissions of the same user would both insert their answers without the lock.
-        $lock = self::answer_lock_key((int) $page->id, $userid);
+        $lock = self::page_lock_key((int) $page->id);
         self::with_lock($lock, fn() => $this->write_response_locked($page, $userid, $optionids));
 
         $this->clear_caches($page->id);

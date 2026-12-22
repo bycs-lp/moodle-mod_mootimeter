@@ -99,7 +99,8 @@ class responses {
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
 
-        $items = $ranking->export_responses($access, $ranking->get_responses($mootimeterpage));
+        $responses = $access->filter_visible($ranking->get_responses($mootimeterpage), fn(array $item): int => $item['userid']);
+        $items = $ranking->export_responses($access, $responses);
         $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id'];
 
         return new payload_response(
@@ -157,11 +158,8 @@ class responses {
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
 
-        $itemids = array_map(
-            fn($id): int => $ranking->resolve_item_id($access, (int) $id),
-            (array) (api_util::get_body($request)['itemIds'] ?? [])
-        );
-        $stored = $ranking->submit_response($mootimeterpage, $itemids);
+        $itemids = $ranking->resolve_item_ids($access, (array) (api_util::get_body($request)['itemIds'] ?? []));
+        $stored = $ranking->submit_response($mootimeterpage, $itemids, $access);
 
         return api_util::created(
             $request,

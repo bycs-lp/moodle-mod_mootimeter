@@ -46,6 +46,8 @@ class completion_calculator {
             (new helper())->get_pages($instanceid, true),
             fn(\stdClass $page): bool => helper::get_toolhelper($page->tool)->supports_answers()
         );
+        // The checks below read several settings of every page.
+        helper::preload_tool_configs(array_keys($pages));
         $anonymous = helper::get_tool_configs(array_keys($pages), 'anonymousmode');
         $helper = new helper();
 

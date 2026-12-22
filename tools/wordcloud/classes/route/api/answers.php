@@ -101,10 +101,13 @@ class answers {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, 'wordcloud')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'wordcloud')->require_moderator();
         $wordcloud = new wordcloud();
 
-        $answers = $wordcloud->get_answers(wordcloud::ANSWER_TABLE, $mootimeterpage->id);
+        $answers = $access->filter_visible(
+            $wordcloud->get_answers(wordcloud::ANSWER_TABLE, $mootimeterpage->id),
+            fn(\stdClass $answer): int => (int) $answer->usermodified,
+        );
         $text = \core_text::strtolower(trim((string) ($request->getQueryParams()['text'] ?? '')));
         if ($text !== '') {
             $answers = array_filter($answers, fn(\stdClass $answer): bool => \core_text::strtolower($answer->answer) === $text);

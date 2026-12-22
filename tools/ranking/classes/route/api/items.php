@@ -115,15 +115,24 @@ class items {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
-        if ($access->ismoderator) {
-            api_util::require_if_match($request, $mootimeterpage);
-        }
         $ranking = new ranking();
         $text = (string) (api_util::get_body($request)['text'] ?? '');
 
-        $item = $access->ismoderator ? $ranking->add_item($mootimeterpage, $text) : $ranking->suggest_item($mootimeterpage, $text);
+        // Suggestions of participants do not depend on the version of the page the participant loaded.
+        $item = api_util::change_page(
+            $request,
+            $mootimeterpage,
+            fn() => $access->ismoderator
+                ? $ranking->add_item($mootimeterpage, $text)
+                : $ranking->suggest_item($mootimeterpage, $text),
+            $access->ismoderator,
+        );
 
-        return new payload_response(payload: self::export($item, $access), request: $request, response: $response->withStatus(201));
+        return new payload_response(
+            payload: self::export($item, $access),
+            request: $request,
+            response: api_util::with_page_etag($response->withStatus(201), $mootimeterpage),
+        );
     }
 
     /**
@@ -175,13 +184,17 @@ class items {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $ranking = new ranking();
         $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
+        $text = (string) (api_util::get_body($request)['text'] ?? '');
 
-        $item = $ranking->update_item($mootimeterpage, $item, (string) (api_util::get_body($request)['text'] ?? ''));
+        $item = api_util::change_page($request, $mootimeterpage, fn() => $ranking->update_item($mootimeterpage, $item, $text));
 
-        return new payload_response(payload: self::export($item, $access), request: $request, response: $response);
+        return new payload_response(
+            payload: self::export($item, $access),
+            request: $request,
+            response: api_util::with_page_etag($response, $mootimeterpage),
+        );
     }
 
     /**
@@ -281,9 +294,6 @@ class items {
 
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
-        if ($access->ismoderator) {
-            api_util::require_if_match($request, $mootimeterpage);
-        }
         $ranking = new ranking();
         $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
         if (!$access->ismoderator) {
@@ -296,8 +306,9 @@ class items {
             }
         }
 
-        $ranking->delete_item($mootimeterpage, $item);
+        $delete = fn() => $ranking->delete_item($mootimeterpage, $item);
+        api_util::change_page($request, $mootimeterpage, $delete, $access->ismoderator);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

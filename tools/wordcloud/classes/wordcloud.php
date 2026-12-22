@@ -130,7 +130,7 @@ class wordcloud extends \mod_mootimeter\toolhelper {
 
         // The limit is checked and the answer stored while holding the lock, parallel requests of the same user from
         // several tabs or devices could exceed the limit otherwise.
-        $lock = self::answer_lock_key((int) $page->id, (int) $USER->id);
+        $lock = self::page_lock_key((int) $page->id);
         $answerid = self::with_lock($lock, function () use ($DB, $USER, $page, $text): int {
             $conditions = ['pageid' => $page->id, 'usermodified' => $USER->id];
             $ownanswers = $DB->get_records(self::ANSWER_TABLE, $conditions, '', 'id, answer');

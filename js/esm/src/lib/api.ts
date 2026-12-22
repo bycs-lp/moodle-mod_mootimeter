@@ -68,6 +68,17 @@ export type RequestOptions = {
 // The entity tags of the pages as last received, sent with changes so that the server rejects outdated changes.
 const pageEtags = new Map<number, string>();
 
+// The last change of each page, changes of a page are sent one after the other so each carries the newest entity tag.
+const pageWrites = new Map<number, Promise<unknown>>();
+
+/**
+ * Whether the user is editing a field of the settings: entity tags of background reloads must not replace the one the
+ * draft is based on, otherwise saving the draft would overwrite the change of somebody else without notice.
+ *
+ * @returns Whether a field of the settings has the focus.
+ */
+const isEditing = (): boolean => Boolean(document.activeElement?.closest('[data-mootimeter-editing]'));
+
 /**
  * Get the id of the page a path of the REST API belongs to.
  *
@@ -100,19 +111,46 @@ export const forgetPageEtag = (pageId: number): void => {
  * @param options Further options.
  * @returns The JSON response, undefined for 204 responses.
  */
-export async function request<T>(
+export function request<T>(
     method: Method,
     component: string,
     path: string,
     body?: unknown,
     options: RequestOptions = {},
 ): Promise<T> {
+    const pageid = pageIdOf(path);
+    if (method === 'GET' || !pageid) {
+        return send<T>(method, component, path, body, options);
+    }
+    const previous = pageWrites.get(pageid) ?? Promise.resolve();
+    const result = previous.catch(() => undefined).then(() => send<T>(method, component, path, body, options));
+    pageWrites.set(pageid, result);
+    return result;
+}
+
+/**
+ * Send a request to the REST API, see {@link request}.
+ *
+ * @param method
+ * @param component
+ * @param path
+ * @param body
+ * @param options
+ * @returns The JSON response, undefined for 204 responses.
+ */
+async function send<T>(
+    method: Method,
+    component: string,
+    path: string,
+    body: unknown,
+    options: RequestOptions,
+): Promise<T> {
+    const pageid = pageIdOf(path);
     const pending = new Pending(`${component}:${method} ${path}`);
     const controller = new AbortController();
     const abort = () => controller.abort();
     options.signal?.addEventListener('abort', abort);
     const timer = window.setTimeout(abort, options.timeout ?? REQUEST_TIMEOUT);
-    const pageid = pageIdOf(path);
     try {
         const headers: Record<string, string> = {'Accept': 'application/json, application/problem+json'};
         if (body !== undefined) {
@@ -121,10 +159,11 @@ export async function request<T>(
         if (method !== 'GET') {
             headers['X-Moodle-Sesskey'] = config.sesskey;
         }
-        if (['PATCH', 'PUT'].includes(method) && pageEtags.has(pageid)) {
+        if (method !== 'GET' && pageEtags.has(pageid)) {
             headers['If-Match'] = pageEtags.get(pageid) as string;
         }
         let response: Response;
+        let text: string;
         try {
             response = await fetch(`${config.apibase}/rest/v2/${component}${path}`, {
                 method,
@@ -133,6 +172,8 @@ export async function request<T>(
                 body: body === undefined ? undefined : JSON.stringify(body),
                 signal: controller.signal,
             });
+            // The body can stall after the headers arrived, the timeout applies to it as well.
+            text = await response.text();
         } catch (error) {
             if (options.signal?.aborted) {
                 throw error;
@@ -141,18 +182,21 @@ export async function request<T>(
             throw new ApiError(STATUS_NO_RESPONSE, {code: 'networkerror'}, String((error as Error)?.message ?? error));
         }
         const etag = response.headers.get('ETag');
-        if (pageid && etag) {
+        // After a 412 the old entity tag is kept until the page has been reloaded, so a retry stays conditional.
+        if (pageid && etag && (method !== 'GET' || !isEditing())) {
             pageEtags.set(pageid, etag);
         }
         if (response.status === 204) {
             return undefined as T;
         }
-        const data = await response.json().catch(() => null);
+        let data: unknown = null;
+        try {
+            data = text ? JSON.parse(text) : null;
+        } catch {
+            // Error pages of proxies are no JSON, the status describes the problem.
+        }
         if (!response.ok) {
-            if (response.status === 412) {
-                forgetPageEtag(pageid);
-            }
-            throw new ApiError(response.status, data, response.statusText);
+            throw new ApiError(response.status, data as Record<string, unknown> | null, response.statusText);
         }
         return data as T;
     } finally {

@@ -65,8 +65,15 @@ final class groups_test extends \advanced_testcase {
             $qanda->submit_question($qandapage, $text);
         }
 
+        // A vote from the other group must not show up in the group of the question.
+        $this->setUser($student2);
+        $question = array_values(array_filter($qanda->get_questions($qandapage), fn($q) => $q->text === 'Group one'))[0];
+        $qanda->vote($qandapage, $question, 1);
+
         $this->setUser($student1);
         $PAGE = new \moodle_page();
+        $visible = $qanda->get_visible_questions(access::for_page($qandapage));
+        $this->assertSame(0, (int) reset($visible)->votes);
         $words = $wordcloud->export_results(access::for_page($wordcloudpage))['words'];
         $this->assertSame(['Group one'], array_column($words, 'text'));
         $questions = $qanda->get_visible_questions(access::for_page($qandapage));
@@ -76,7 +83,9 @@ final class groups_test extends \advanced_testcase {
         $PAGE = new \moodle_page();
         $words = $wordcloud->export_results(access::for_page($wordcloudpage))['words'];
         $this->assertEqualsCanonicalizing(['Group one', 'Group two'], array_column($words, 'text'));
-        $this->assertCount(2, $qanda->get_visible_questions(access::for_page($qandapage)));
+        $all = $qanda->get_visible_questions(access::for_page($qandapage));
+        $this->assertCount(2, $all);
+        $this->assertSame(1, (int) $all[$question->id]->votes);
     }
 
     /**

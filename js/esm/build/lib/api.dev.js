@@ -30,17 +30,30 @@ class ApiError extends Error {
 const STATUS_NO_RESPONSE = 0;
 const REQUEST_TIMEOUT = 2e4;
 const pageEtags = /* @__PURE__ */ new Map();
+const pageWrites = /* @__PURE__ */ new Map();
+const isEditing = /* @__PURE__ */ __name(() => Boolean(document.activeElement?.closest("[data-mootimeter-editing]")), "isEditing");
 const pageIdOf = /* @__PURE__ */ __name((path) => Number(/^\/pages\/(\d+)(\/|\?|$)/.exec(path)?.[1] ?? 0), "pageIdOf");
 const forgetPageEtag = /* @__PURE__ */ __name((pageId) => {
   pageEtags.delete(pageId);
 }, "forgetPageEtag");
-async function request(method, component, path, body, options = {}) {
+function request(method, component, path, body, options = {}) {
+  const pageid = pageIdOf(path);
+  if (method === "GET" || !pageid) {
+    return send(method, component, path, body, options);
+  }
+  const previous = pageWrites.get(pageid) ?? Promise.resolve();
+  const result = previous.catch(() => void 0).then(() => send(method, component, path, body, options));
+  pageWrites.set(pageid, result);
+  return result;
+}
+__name(request, "request");
+async function send(method, component, path, body, options) {
+  const pageid = pageIdOf(path);
   const pending = new Pending(`${component}:${method} ${path}`);
   const controller = new AbortController();
   const abort = /* @__PURE__ */ __name(() => controller.abort(), "abort");
   options.signal?.addEventListener("abort", abort);
   const timer = window.setTimeout(abort, options.timeout ?? REQUEST_TIMEOUT);
-  const pageid = pageIdOf(path);
   try {
     const headers = { "Accept": "application/json, application/problem+json" };
     if (body !== void 0) {
@@ -49,10 +62,11 @@ async function request(method, component, path, body, options = {}) {
     if (method !== "GET") {
       headers["X-Moodle-Sesskey"] = config.sesskey;
     }
-    if (["PATCH", "PUT"].includes(method) && pageEtags.has(pageid)) {
+    if (method !== "GET" && pageEtags.has(pageid)) {
       headers["If-Match"] = pageEtags.get(pageid);
     }
     let response;
+    let text;
     try {
       response = await fetch(`${config.apibase}/rest/v2/${component}${path}`, {
         method,
@@ -61,6 +75,7 @@ async function request(method, component, path, body, options = {}) {
         body: body === void 0 ? void 0 : JSON.stringify(body),
         signal: controller.signal
       });
+      text = await response.text();
     } catch (error) {
       if (options.signal?.aborted) {
         throw error;
@@ -68,17 +83,18 @@ async function request(method, component, path, body, options = {}) {
       throw new ApiError(STATUS_NO_RESPONSE, { code: "networkerror" }, String(error?.message ?? error));
     }
     const etag = response.headers.get("ETag");
-    if (pageid && etag) {
+    if (pageid && etag && (method !== "GET" || !isEditing())) {
       pageEtags.set(pageid, etag);
     }
     if (response.status === 204) {
       return void 0;
     }
-    const data = await response.json().catch(() => null);
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+    }
     if (!response.ok) {
-      if (response.status === 412) {
-        forgetPageEtag(pageid);
-      }
       throw new ApiError(response.status, data, response.statusText);
     }
     return data;
@@ -88,7 +104,7 @@ async function request(method, component, path, body, options = {}) {
     pending.resolve();
   }
 }
-__name(request, "request");
+__name(send, "send");
 const get = /* @__PURE__ */ __name((component, path, options = {}) => request("GET", component, path, void 0, options), "get");
 async function getAll(component, path) {
   const separator = path.includes("?") ? "&" : "?";

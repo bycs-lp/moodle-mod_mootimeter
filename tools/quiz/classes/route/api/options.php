@@ -154,18 +154,17 @@ class options {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $body = api_util::get_body($request);
 
-        $option = static::get_tool()->create_option(
+        $option = api_util::change_page($request, $mootimeterpage, fn() => static::get_tool()->create_option(
             $mootimeterpage,
             (string) ($body['text'] ?? ''),
             !empty($body['isCorrect'])
-        );
+        ));
 
         return api_util::created(
             $request,
-            $response,
+            api_util::with_page_etag($response, $mootimeterpage),
             static::get_tool()->export_option($mootimeterpage, $option, $access),
             [static::class, 'get_option'],
             ['pageId' => $mootimeterpage->id, 'optionId' => $option->id],
@@ -222,11 +221,10 @@ class options {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
+        $items = api_util::get_body($request)['items'] ?? [];
+        api_util::change_page($request, $mootimeterpage, fn() => static::get_tool()->replace_options($mootimeterpage, $items));
 
-        static::get_tool()->replace_options($mootimeterpage, api_util::get_body($request)['items'] ?? []);
-
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 
     /**
@@ -310,21 +308,20 @@ class options {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $tool = static::get_tool();
         $body = api_util::get_body($request);
 
-        $option = $tool->update_option(
+        $option = api_util::change_page($request, $mootimeterpage, fn() => $tool->update_option(
             $mootimeterpage,
             $tool->get_option($mootimeterpage, (int) $request->getAttribute('optionId')),
             array_key_exists('text', $body) ? (string) $body['text'] : null,
             array_key_exists('isCorrect', $body) ? (bool) $body['isCorrect'] : null,
-        );
+        ));
 
         return new payload_response(
             payload: $tool->export_option($mootimeterpage, $option, $access),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -365,11 +362,14 @@ class options {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $tool = static::get_tool();
+        $optionid = (int) $request->getAttribute('optionId');
+        api_util::change_page(
+            $request,
+            $mootimeterpage,
+            fn() => $tool->delete_option($mootimeterpage, $tool->get_option($mootimeterpage, $optionid)),
+        );
 
-        $tool->delete_option($mootimeterpage, $tool->get_option($mootimeterpage, (int) $request->getAttribute('optionId')));
-
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

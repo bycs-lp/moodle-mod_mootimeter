@@ -147,9 +147,11 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
-
-        static::get_tool()->update_settings($mootimeterpage, api_util::get_body($request));
+        api_util::change_page(
+            $request,
+            $mootimeterpage,
+            fn() => static::get_tool()->update_settings($mootimeterpage, api_util::get_body($request)),
+        );
 
         return new payload_response(
             payload: static::get_tool()->export_page_data($access),

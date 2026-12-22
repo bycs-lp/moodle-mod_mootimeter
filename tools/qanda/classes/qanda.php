@@ -196,9 +196,29 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @return \stdClass[] keyed by id
      */
     public function get_visible_questions(access $access): array {
-        return $access->filter_visible(
+        global $DB;
+
+        $questions = $access->filter_visible(
             $this->get_questions($access->get_page()),
             fn(\stdClass $question): int => (int) $question->usermodified
+        );
+        $visible = $access->get_visible_userids();
+        if ($visible === null || !$questions) {
+            return $questions;
+        }
+        // The stored sums contain the votes of all groups, members of a group only count the votes of their groups.
+        [$questionsql, $params] = $DB->get_in_or_equal(array_keys($questions), SQL_PARAMS_NAMED, 'q');
+        [$usersql, $userparams] = $DB->get_in_or_equal($visible, SQL_PARAMS_NAMED, 'u');
+        $votes = $DB->get_records_sql_menu(
+            "SELECT questionid, SUM(weight)
+               FROM {mootimetertool_qanda_votes}
+              WHERE questionid $questionsql AND usermodified $usersql
+           GROUP BY questionid",
+            $params + $userparams
+        );
+        return array_map(
+            fn(\stdClass $question): \stdClass => (object) (['votes' => (int) ($votes[$question->id] ?? 0)] + (array) $question),
+            $questions
         );
     }
 
@@ -300,7 +320,7 @@ class qanda extends \mod_mootimeter\toolhelper {
         $limit = $this->get_settings($page)['questionsPerUser'];
 
         // Parallel requests of the same user must not exceed the limit.
-        $lock = self::answer_lock_key((int) $page->id, (int) $USER->id);
+        $lock = self::page_lock_key((int) $page->id);
         $questionid = self::with_lock($lock, function () use ($USER, $page, $text, $limit): int {
             global $DB;
             $own = $DB->count_records('mootimetertool_qanda_questions', ['pageid' => $page->id, 'usermodified' => $USER->id]);
@@ -350,7 +370,7 @@ class qanda extends \mod_mootimeter\toolhelper {
         }
 
         // Parallel votes of the same user must neither exceed the budget nor insert the vote twice.
-        $lock = self::answer_lock_key((int) $page->id, (int) $USER->id);
+        $lock = self::page_lock_key((int) $page->id);
         self::with_lock($lock, fn() => $this->store_vote($page, $question, $weight, $settings['votesPerUser']));
 
         $this->clear_caches((int) $page->id);

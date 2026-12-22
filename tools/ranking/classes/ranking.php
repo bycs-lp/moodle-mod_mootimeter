@@ -262,6 +262,26 @@ class ranking extends \mod_mootimeter\toolhelper {
     }
 
     /**
+     * Get the statements of a page the current user may see.
+     *
+     * In separate groups, statements suggested by participants of other groups are left out. Statements of moderators
+     * are shared by all groups.
+     *
+     * @param \stdClass $page
+     * @param access|null $access null for all statements
+     * @return \stdClass[] keyed by id, in the order of the list
+     */
+    public function get_visible_items(\stdClass $page, ?access $access): array {
+        $items = $this->get_items($page);
+        if (!$access || $access->get_visible_userids() === null) {
+            return $items;
+        }
+        $suggested = array_filter($items, fn(\stdClass $item): bool => !empty($item->suggested));
+        $visible = $access->filter_visible($suggested, fn(\stdClass $item): int => (int) $item->usermodified);
+        return array_filter($items, fn(\stdClass $item): bool => empty($item->suggested) || isset($visible[$item->id]));
+    }
+
+    /**
      * Get a statement of a page.
      *
      * @param \stdClass $page
@@ -295,12 +315,21 @@ class ranking extends \mod_mootimeter\toolhelper {
      * @return int the database id, 0 if the page has no such statement
      */
     public function resolve_item_id(access $access, int $id): int {
+        return $this->resolve_item_ids($access, [$id])[0];
+    }
+
+    /**
+     * Get the database ids of statements from the ids known to the current user, loading the statements once.
+     *
+     * @param access $access
+     * @param int[] $ids ids from a request of the current user
+     * @return int[] the database ids in the same order, 0 for ids the page has no visible statement for
+     */
+    public function resolve_item_ids(access $access, array $ids): array {
         $page = $access->get_page();
-        $itemids = array_map('intval', array_keys($this->get_items($page)));
-        if ($access->ismoderator) {
-            return in_array($id, $itemids, true) ? $id : 0;
-        }
-        return $this->resolve_public_id($page, $id, $itemids, 'rankingitem');
+        $itemids = array_map('intval', array_keys($this->get_visible_items($page, $access)));
+        $known = array_combine(array_map(fn(int $itemid): int => $this->export_item_id($access, $itemid), $itemids), $itemids);
+        return array_map(fn($id): int => $known[(int) $id] ?? 0, array_values($ids));
     }
 
     /**
@@ -531,16 +560,33 @@ class ranking extends \mod_mootimeter\toolhelper {
      * Store the ranking of the current user, replacing the previous one.
      *
      * @param \stdClass $page
-     * @param int[] $itemids all statements of the page, the first one on the first place
+     * @param int[] $itemids all statements of the page the user may see, the first one on the first place
+     * @param access|null $access access of the current user, null to require all statements
      * @return array the stored response, see {@see self::get_responses()}
      * @throws conflict_exception|validation_exception
      */
-    public function submit_response(\stdClass $page, array $itemids): array {
+    public function submit_response(\stdClass $page, array $itemids, ?access $access = null): array {
+        // Statements or options deleted at the same time must not invalidate the checked submission.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): array => $this->submit_response_locked($page, $itemids, $access),
+        );
+    }
+
+    /**
+     * Validate and store a submission, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param array $itemids
+     * @param access|null $access
+     * @return array the stored response
+     */
+    protected function submit_response_locked(\stdClass $page, array $itemids, ?access $access): array {
         global $USER;
 
         $this->require_ranking_open($page, self::METHOD_ORDER);
         $itemids = array_map('intval', array_values($itemids));
-        $expected = array_map('intval', array_keys($this->get_items($page)));
+        $expected = array_map('intval', array_keys($this->get_visible_items($page, $access)));
         $sorted = $itemids;
         sort($sorted);
         sort($expected);
@@ -600,7 +646,7 @@ class ranking extends \mod_mootimeter\toolhelper {
             throw new conflict_exception('ownitem', 'mootimetertool_ranking');
         }
         // Votes of the same user in parallel requests must neither exceed the limit nor insert the vote twice.
-        $lock = self::answer_lock_key((int) $page->id, (int) $USER->id);
+        $lock = self::page_lock_key((int) $page->id);
         self::with_lock($lock, function () use ($DB, $USER, $page, $item, $value): void {
             $own = $DB->get_records_menu(
                 'mootimetertool_ranking_answers',
@@ -761,9 +807,12 @@ class ranking extends \mod_mootimeter\toolhelper {
         $page = $access->get_page();
         $phase = $this->get_phase($page);
         $method = $this->get_method($page);
-        $items = $this->get_items($page);
+        $items = $this->get_visible_items($page, $access);
         $response = $this->get_responses($page)[(int) $USER->id] ?? null;
-        $own = $method === self::METHOD_ORDER ? $response['itemids'] ?? [] : [];
+        $own = $method === self::METHOD_ORDER ? array_values(array_filter(
+            $response['itemids'] ?? [],
+            fn(int $id): bool => isset($items[$id])
+        )) : [];
         if (!$access->ismoderator && $phase === self::PHASE_RANK) {
             if ($own) {
                 $items = array_map(fn(int $id): \stdClass => $items[$id], $own);
@@ -848,7 +897,7 @@ class ranking extends \mod_mootimeter\toolhelper {
      * @return array[] keyed by statement id, with the keys up, down and score (up minus down)
      */
     public function get_scores(\stdClass $page, ?access $access = null): array {
-        $scores = array_fill_keys(array_keys($this->get_items($page)), ['up' => 0, 'down' => 0, 'score' => 0]);
+        $scores = array_fill_keys(array_keys($this->get_visible_items($page, $access)), ['up' => 0, 'down' => 0, 'score' => 0]);
         $answers = $this->get_answers('mootimetertool_ranking_answers', $page->id);
         if ($access) {
             $answers = $access->filter_visible($answers, fn(\stdClass $answer): int => (int) $answer->usermodified);
@@ -879,7 +928,7 @@ class ranking extends \mod_mootimeter\toolhelper {
             $responses = $access->filter_visible($responses, fn(array $response): int => $response['userid']);
         }
         if ($this->get_method($page) === self::METHOD_VOTES) {
-            $items = $this->get_items($page);
+            $items = $this->get_visible_items($page, $access);
             $result = [];
             foreach ($this->get_scores($page, $access) as $id => $score) {
                 $result[] = [
@@ -896,12 +945,16 @@ class ranking extends \mod_mootimeter\toolhelper {
             return ['items' => $result, 'responses' => count($responses), 'fullyCorrect' => null];
         }
 
-        $items = $this->get_items($page);
+        $items = $this->get_visible_items($page, $access);
         $solution = $this->uses_correct_order($page) ? array_map('intval', array_keys($items)) : null;
         $positions = array_fill_keys(array_keys($items), []);
         $fullycorrect = 0;
         foreach ($responses as $response) {
             foreach ($response['itemids'] as $index => $itemid) {
+                if (!isset($positions[$itemid])) {
+                    // A participant of several groups ranked a statement of a group the user does not see.
+                    continue;
+                }
                 $positions[$itemid][] = $index + 1;
             }
             if ($solution !== null && $response['itemids'] === $solution) {

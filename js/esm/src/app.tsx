@@ -559,7 +559,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         ) : <Loading />}
                     </div>
                     {settings.show && toolprops && (
-                        <div className="mootimetercol mootimetercoledit" id="mootimeter-col-settings">
+                        <div className="mootimetercol mootimetercoledit" id="mootimeter-col-settings" data-mootimeter-editing>
                             <ErrorBoundary resetKey={`settings-${pageId}`}>
                                 <SettingsPanel
                                     key={`settings-${pageId}`}

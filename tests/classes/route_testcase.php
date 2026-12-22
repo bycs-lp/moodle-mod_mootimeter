@@ -48,7 +48,11 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
      * Create a course with a mootimeter activity and users.
      */
     protected function setup_activity(): void {
+        global $PAGE;
+
         $this->resetAfterTest();
+        // Rejected changes roll back their transaction, the tests continue with further requests afterwards.
+        $this->preventResetByRollback();
 
         $generator = $this->getDataGenerator();
         $this->course = $generator->create_course();
@@ -56,6 +60,8 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
         $this->teacher = $generator->create_and_enrol($this->course, 'editingteacher');
         $this->student = $generator->create_and_enrol($this->course, 'student');
         $this->outsider = $generator->create_user();
+        // Without the rollback the welcome messages of the enrolments are sent and set up the theme of the page.
+        $PAGE = new \moodle_page();
     }
 
     /**

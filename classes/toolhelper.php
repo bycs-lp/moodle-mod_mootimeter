@@ -234,12 +234,22 @@ abstract class toolhelper extends helper {
      * @return string
      */
     protected static function get_secret_key(): string {
+        global $DB;
+
         $key = get_config('mod_mootimeter', 'anonymousorderkey');
-        if (!$key) {
-            $key = random_string(32);
-            set_config('anonymousorderkey', $key, 'mod_mootimeter');
+        if ($key) {
+            return $key;
         }
-        return $key;
+        // Public ids handed out with one key can not be resolved with another one, so the key is created only once.
+        return self::with_lock('anonymousorderkey', function () use ($DB): string {
+            $conditions = ['plugin' => 'mod_mootimeter', 'name' => 'anonymousorderkey'];
+            $key = $DB->get_field('config_plugins', 'value', $conditions);
+            if (!$key) {
+                $key = random_string(32);
+                set_config('anonymousorderkey', $key, 'mod_mootimeter');
+            }
+            return $key;
+        });
     }
 
     /**

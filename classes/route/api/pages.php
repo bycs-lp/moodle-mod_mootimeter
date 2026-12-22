@@ -145,9 +145,11 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         access::for_page($mootimeterpage)->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $helper = new helper();
-        (new page_updater($helper))->update($mootimeterpage, api_util::get_body($request));
+        api_util::change_page($request, $mootimeterpage, fn() => (new page_updater($helper))->update(
+            $mootimeterpage,
+            api_util::get_body($request),
+        ));
 
         return new payload_response(
             payload: exporter::export_page(access::for_page($helper->get_page($mootimeterpage->id))),

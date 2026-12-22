@@ -227,6 +227,21 @@ class scale extends \mod_mootimeter\toolhelper {
      * @throws validation_exception
      */
     public function submit_response(\stdClass $page, array $values): array {
+        // Statements or options deleted at the same time must not invalidate the checked submission.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): array => $this->submit_response_locked($page, $values),
+        );
+    }
+
+    /**
+     * Validate and store a submission, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param array $values
+     * @return array the stored response
+     */
+    protected function submit_response_locked(\stdClass $page, array $values): array {
         global $USER;
 
         $this->require_submission_open($page);

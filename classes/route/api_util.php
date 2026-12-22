@@ -88,6 +88,32 @@ final class api_util {
     }
 
     /**
+     * Change a page: check the If-Match header and write in one transaction, while holding the lock of the page.
+     *
+     * The lock serialises the changes of moderators and the submissions of participants, so a check of the revision,
+     * of existing answers or of the statements of a page stays valid until the change is committed.
+     *
+     * @param ServerRequestInterface $request
+     * @param \stdClass $page
+     * @param callable $change
+     * @param bool $checkifmatch whether the If-Match header is checked
+     * @return mixed the result of the change
+     */
+    public static function change_page(
+        ServerRequestInterface $request,
+        \stdClass $page,
+        callable $change,
+        bool $checkifmatch = true,
+    ): mixed {
+        return helper::with_lock(helper::page_lock_key((int) $page->id), function () use ($request, $page, $change, $checkifmatch) {
+            if ($checkifmatch) {
+                self::require_if_match($request, $page);
+            }
+            return (new helper())->transaction($change);
+        });
+    }
+
+    /**
      * Add the entity tag of a page to a response.
      *
      * @param ResponseInterface $response
@@ -126,7 +152,8 @@ final class api_util {
     }
 
     /**
-     * Require that the current user may access an answer: moderators every answer, participants their own.
+     * Require that the current user may access an answer: moderators the answers of the groups they may see,
+     * participants their own.
      *
      * Guests share one account, so an answer of a guest belongs to no single guest.
      *
@@ -137,7 +164,9 @@ final class api_util {
     public static function require_own_or_moderator(access $access, int $userid): void {
         global $USER;
 
-        if (!$access->ismoderator && ($userid !== (int) $USER->id || isguestuser())) {
+        $visible = $access->get_visible_userids();
+        $own = $userid === (int) $USER->id && !isguestuser();
+        if (!$own && (!$access->ismoderator || ($visible !== null && !in_array($userid, $visible, true)))) {
             throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
         }
     }
@@ -181,10 +210,11 @@ final class api_util {
      * Return a 204 response.
      *
      * @param ResponseInterface $response
+     * @param \stdClass|null $page the changed page, its new entity tag is added
      * @return ResponseInterface
      */
-    public static function no_content(ResponseInterface $response): ResponseInterface {
-        return $response->withStatus(204);
+    public static function no_content(ResponseInterface $response, ?\stdClass $page = null): ResponseInterface {
+        return $page ? self::with_page_etag($response->withStatus(204), $page) : $response->withStatus(204);
     }
 
     /**

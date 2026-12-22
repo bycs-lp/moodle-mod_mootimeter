@@ -329,6 +329,27 @@ class helper {
     }
 
     /**
+     * Load the settings of several pages with one query into the request cache.
+     *
+     * @param int[] $pageids
+     */
+    public static function preload_tool_configs(array $pageids): void {
+        global $DB;
+
+        $cache = cache::make('mod_mootimeter', 'toolsettings');
+        $missing = array_values(array_filter(array_map('intval', $pageids), fn(int $pageid): bool => !$cache->has($pageid)));
+        foreach (array_chunk($missing, 500) as $chunk) {
+            $settings = array_fill_keys($chunk, []);
+            $rs = $DB->get_recordset_list('mootimeter_tool_settings', 'pageid', $chunk, '', 'id, pageid, name, value');
+            foreach ($rs as $record) {
+                $settings[(int) $record->pageid][$record->name] = (string) $record->value;
+            }
+            $rs->close();
+            $cache->set_many($settings);
+        }
+    }
+
+    /**
      * Forget the cached settings of pages after they changed.
      *
      * @param int ...$pageids
@@ -410,7 +431,7 @@ class helper {
         $pageid = (int) reset($records)->pageid;
 
         // Concurrent submissions of the same user, e.g. from two tabs, must not both delete and insert.
-        $lock = self::answer_lock_key($pageid, (int) $USER->id);
+        $lock = self::page_lock_key($pageid);
         $answerids = self::with_lock($lock, function () use ($DB, $USER, $table, $records, $pageid, $updateexisting): array {
             $answerids = [];
             $this->transaction(function () use ($DB, $USER, $table, $records, $pageid, $updateexisting, &$answerids): void {
@@ -547,9 +568,10 @@ class helper {
         $cache = cache::make('mod_mootimeter', 'lastupdated');
         $key = 'lastupdate_' . $identifier . '_' . $id;
         // Milliseconds, so that clients notice several changes within the same second. The revision always increases,
-        // also for several changes within the same millisecond.
-        $revision = max((int) di::get(clock::class)->now()->format('Uv'), (int) $cache->get($key) + 1);
-        $cache->set($key, $revision);
+        // also for concurrent changes on several web servers within the same millisecond.
+        self::with_lock('revision_' . $identifier . '_' . $id, function () use ($cache, $key): void {
+            $cache->set($key, max((int) di::get(clock::class)->now()->format('Uv'), (int) $cache->get($key) + 1));
+        });
     }
 
     /**
@@ -601,6 +623,10 @@ class helper {
             if ($outer) {
                 self::$deferredchanges = null;
             }
+            if ($transaction->is_disposed()) {
+                // The commit itself failed, the transaction has been disposed already.
+                throw $exception;
+            }
             $transaction->rollback($exception);
         }
         if ($outer) {
@@ -641,18 +667,11 @@ class helper {
     }
 
     /**
-     * Get the name of the lock protecting the answers of a user on a page.
+     * Get the name of the lock of a page.
      *
-     * @param int $pageid
-     * @param int $userid
-     * @return string
-     */
-    public static function answer_lock_key(int $pageid, int $userid): string {
-        return 'answers_' . $pageid . '_' . $userid;
-    }
-
-    /**
-     * Get the name of the lock protecting the structure and the submission state of a page.
+     * The lock serialises all writes to a page: answers of participants (limits, one answer per user), changes of
+     * moderators (statements, options, settings, anonymous mode) and the submission state. Writes are short, so even
+     * a class submitting at once waits only milliseconds.
      *
      * @param int $pageid
      * @return string

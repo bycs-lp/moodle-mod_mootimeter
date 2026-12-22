@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {ApiError, get, patch, STATUS_NO_RESPONSE} from '../src/lib/api';
+import {ApiError, get, patch, remove, STATUS_NO_RESPONSE} from '../src/lib/api';
 
 jest.mock('@moodle/lms/core/config', () => ({
     __esModule: true,
@@ -42,7 +42,7 @@ const respond = (status: number, body: unknown, headers: Record<string, string> 
     ok: status >= 200 && status < 300,
     statusText: 'Status',
     headers: new Headers(headers),
-    json: () => Promise.resolve(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
 } as unknown as Response);
 
 describe('request', () => {
@@ -70,19 +70,50 @@ describe('request', () => {
         expect(error.message).toBe('Closed');
     });
 
-    it('sends the entity tag of the page with changes and forgets it after a conflict', async() => {
+    it('sends the entity tag of the page with changes and keeps it after a conflict', async() => {
         const fetch = jest.fn()
             .mockReturnValueOnce(respond(200, {}, {ETag: '"5"'}))
             .mockReturnValueOnce(respond(412, {detail: 'Changed', code: 'pagechanged'}))
-            .mockReturnValueOnce(respond(200, {}));
+            .mockReturnValueOnce(respond(204, null));
         global.fetch = fetch;
 
         await get('mootimetertool_quiz', '/pages/3');
         await patch('mod_mootimeter', '/pages/3', {question: 'A'}).catch(() => null);
-        await patch('mod_mootimeter', '/pages/3', {question: 'B'});
+        await remove('mootimetertool_quiz', '/pages/3/options/7');
 
         expect(fetch.mock.calls[1][1].headers['If-Match']).toBe('"5"');
-        expect(fetch.mock.calls[2][1].headers['If-Match']).toBeUndefined();
+        // A retry after the conflict is still conditional until the page has been reloaded.
+        expect(fetch.mock.calls[2][1].headers['If-Match']).toBe('"5"');
+    });
+
+    it('sends the changes of a page one after the other', async() => {
+        const order: string[] = [];
+        let releasefirst: () => void = () => undefined;
+        global.fetch = jest.fn((url: string) => {
+            order.push(`start ${url}`);
+            if (url.endsWith('/first')) {
+                return new Promise<Response>((resolve) => {
+                    releasefirst = () => resolve(respond(204, null) as unknown as Response);
+                }).then((response) => {
+                    order.push('end first');
+                    return response;
+                });
+            }
+            return respond(204, null);
+        }) as unknown as typeof fetch;
+
+        const first = remove('mod_mootimeter', '/pages/8/first');
+        const second = remove('mod_mootimeter', '/pages/8/second');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(order).toHaveLength(1);
+        releasefirst();
+        await Promise.all([first, second]);
+
+        expect(order).toEqual([
+            'start https://example.com/api/rest/v2/mod_mootimeter/pages/8/first',
+            'end first',
+            'start https://example.com/api/rest/v2/mod_mootimeter/pages/8/second',
+        ]);
     });
 
     it('aborts requests without response after the timeout', async() => {

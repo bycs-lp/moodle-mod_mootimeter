@@ -134,10 +134,10 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $scale = new scale();
 
-        $scale->update_settings($mootimeterpage, api_util::get_body($request));
+        $settings = api_util::get_body($request);
+        api_util::change_page($request, $mootimeterpage, fn() => $scale->update_settings($mootimeterpage, $settings));
 
         return new payload_response(
             payload: $scale->export_page_data($access),
@@ -198,10 +198,10 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $scale = new scale();
 
-        $scale->replace_statements($mootimeterpage, (array) (api_util::get_body($request)['items'] ?? []));
+        $items = (array) (api_util::get_body($request)['items'] ?? []);
+        api_util::change_page($request, $mootimeterpage, fn() => $scale->replace_statements($mootimeterpage, $items));
 
         return new payload_response(
             payload: $scale->export_page_data($access),

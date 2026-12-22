@@ -95,10 +95,11 @@ class responses {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
         $scale = new scale();
 
-        $items = $scale->export_responses($mootimeterpage, $scale->get_responses($mootimeterpage));
+        $responses = $access->filter_visible($scale->get_responses($mootimeterpage), fn(array $item): int => $item['userid']);
+        $items = $scale->export_responses($mootimeterpage, $responses);
         $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id'];
 
         return new payload_response(

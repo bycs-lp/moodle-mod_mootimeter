@@ -127,10 +127,10 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'wordcloud')->require_moderator();
-        api_util::require_if_match($request, $mootimeterpage);
         $wordcloud = new wordcloud();
 
-        $wordcloud->update_settings($mootimeterpage, api_util::get_body($request));
+        $settings = api_util::get_body($request);
+        api_util::change_page($request, $mootimeterpage, fn() => $wordcloud->update_settings($mootimeterpage, $settings));
 
         return new payload_response(
             payload: $wordcloud->export_page_data($access),
