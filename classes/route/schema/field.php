@@ -29,6 +29,15 @@ use core\router\schema\specification;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class field extends scalar_type {
+    /** @var string Description of the field. */
+    private string $fielddescription;
+
+    /** @var string[] Allowed values. */
+    private array $allowedvalues;
+
+    /** @var string OpenAPI format. */
+    private string $openapiformat;
+
     /**
      * Constructor.
      *
@@ -40,29 +49,30 @@ class field extends scalar_type {
      */
     public function __construct(
         param $type,
-        /** @var string Description of the field. */
-        protected readonly string $description = '',
+        string $description = '',
         bool $required = false,
-        /** @var string[] Allowed values. */
-        protected readonly array $enum = [],
-        /** @var string OpenAPI format. */
-        protected readonly string $format = '',
+        array $enum = [],
+        string $format = '',
     ) {
         parent::__construct(type: $type, required: $required);
+        // Own property names, newer cores declare properties like $enum in scalar_type themselves.
+        $this->fielddescription = $description;
+        $this->allowedvalues = $enum;
+        $this->openapiformat = $format;
     }
 
     #[\Override]
     public function get_openapi_description(specification $api, ?string $path = null): ?\stdClass {
         $data = parent::get_openapi_description($api, $path);
-        if ($this->description !== '') {
-            $data->description = $this->description;
+        if ($this->fielddescription !== '') {
+            $data->description = $this->fielddescription;
         }
-        if ($this->enum) {
-            $data->enum = $this->enum;
+        if ($this->allowedvalues) {
+            $data->enum = $this->allowedvalues;
             unset($data->pattern);
         }
-        if ($this->format !== '') {
-            $data->format = $this->format;
+        if ($this->openapiformat !== '') {
+            $data->format = $this->openapiformat;
             unset($data->pattern);
         }
         return $data;
@@ -71,7 +81,7 @@ class field extends scalar_type {
     #[\Override]
     public function validate_data(mixed $data) {
         $value = parent::validate_data($data);
-        if ($this->enum && $value !== null && !in_array($value, $this->enum, true)) {
+        if ($this->allowedvalues && $value !== null && !in_array($value, $this->allowedvalues, true)) {
             throw new \core\exception\invalid_parameter_exception('Unknown value: ' . $value);
         }
         return $value;

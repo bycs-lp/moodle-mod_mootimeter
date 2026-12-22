@@ -113,6 +113,18 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
     }
 
     /**
+     * Assert that a state changing request without session key is rejected.
+     *
+     * Newer cores reject it in their authentication middleware before the route runs, with their own error format.
+     *
+     * @param ResponseInterface $response
+     */
+    protected function assert_invalid_sesskey(ResponseInterface $response): void {
+        $this->assertSame(403, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertStringContainsString('invalidsesskey', (string) $response->getBody());
+    }
+
+    /**
      * Decode the JSON payload of a response.
      *
      * @param ResponseInterface $response

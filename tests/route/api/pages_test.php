@@ -151,7 +151,7 @@ final class pages_test extends route_testcase {
         $this->assert_problem($this->api('PATCH', '/pages/' . $page->id, ['visible' => false]), 403, 'nopermissions');
 
         $this->setUser($this->teacher);
-        $this->assert_problem($this->api('PATCH', '/pages/' . $page->id, ['visible' => false], false), 403, 'invalidsesskey');
+        $this->assert_invalid_sesskey($this->api('PATCH', '/pages/' . $page->id, ['visible' => false], false));
 
         $this->assertEquals(helper::PAGE_VISIBLE, (new helper())->get_page($page->id)->visible);
     }
