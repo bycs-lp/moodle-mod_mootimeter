@@ -55,10 +55,16 @@ class responses {
      * @param ServerRequestInterface $request
      * @return array
      * @throws \mod_mootimeter\exception\forbidden_exception
+     * @throws \mod_mootimeter\exception\not_found_exception if the response only ranks statements the user can not see
      */
     protected static function get_accessible_response(access $access, ServerRequestInterface $request): array {
-        $response = (new ranking())->get_response($access->get_page(), (int) $request->getAttribute('responseId'));
+        $ranking = new ranking();
+        $responseid = (int) $request->getAttribute('responseId');
+        $response = $ranking->get_response($access->get_page(), $responseid);
         api_util::require_own_or_moderator($access, $response['userid']);
+        if (!array_intersect($response['itemids'], array_keys($ranking->get_visible_items($access->get_page(), $access)))) {
+            throw new \mod_mootimeter\exception\not_found_exception('responsenotfound', 'mootimetertool_ranking', $responseid);
+        }
         return $response;
     }
 

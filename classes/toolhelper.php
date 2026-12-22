@@ -17,6 +17,7 @@
 namespace mod_mootimeter;
 
 use core\context\module as context_module;
+use mod_mootimeter\local\access;
 
 /**
  * Base class of the tool helpers each mootimetertool subplugin implements.
@@ -191,11 +192,14 @@ abstract class toolhelper extends helper {
      *
      * Each section is written as a header row followed by its rows, sections are separated by an empty row.
      *
+     * Only the answers of the participants the downloading user may see are included (separate groups).
+     *
      * @param \stdClass $page
      * @param context_module $context
+     * @param access $access access of the downloading user to the page
      * @return array list of sections with the keys columns (string[]) and rows (array[])
      */
-    public function export_results_csv(\stdClass $page, context_module $context): array {
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
         return [];
     }
 

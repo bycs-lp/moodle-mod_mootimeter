@@ -762,8 +762,8 @@ class quiz extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
-        $counts = $this->get_answers_grouped($this->get_answer_table(), $page->id, $this->get_answer_column());
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
+        $counts = $this->get_visible_counts($access);
 
         $summarycolumns = [get_string('csv_answeroption', 'mootimetertool_quiz'), get_string('csv_count', 'mod_mootimeter')];
         if ($this->supports_correct_options()) {
@@ -783,7 +783,7 @@ class quiz extends \mod_mootimeter\toolhelper {
         }
 
         $answers = [];
-        $responses = $this->get_responses($page);
+        $responses = $access->filter_visible($this->get_responses($page), fn(array $response): int => $response['userid']);
         $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');
         $anonymous = $this->is_anonymous($page);
         if ($anonymous) {

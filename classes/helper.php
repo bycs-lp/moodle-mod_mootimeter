@@ -159,20 +159,25 @@ class helper {
         global $DB;
 
         $toolhelper = self::get_toolhelper($tool);
-        $maxsortorder = $DB->get_field_sql(
-            "SELECT MAX(sortorder) FROM {mootimeter_pages} WHERE instance = :instance",
-            ['instance' => $cm->instance]
-        );
-        $page = (object) [
-            'instance' => $cm->instance,
-            'tool' => $tool,
-            'visible' => get_config('mod_mootimeter', 'default_new_page_visibility') ? self::PAGE_VISIBLE : self::PAGE_UNVISIBLE,
-            // Deleting pages leaves gaps, so the number of pages could collide with an existing sort order.
-            'sortorder' => $maxsortorder === null ? 0 : (int) $maxsortorder + 1,
-            'timecreated' => self::now(),
-            'timemodified' => self::now(),
-        ];
-        $page->id = $DB->insert_record('mootimeter_pages', $page);
+        // Pages created or moved at the same time would get the same sort order.
+        $page = self::with_lock(self::instance_lock_key((int) $cm->instance), function () use ($DB, $cm, $tool): \stdClass {
+            $maxsortorder = $DB->get_field_sql(
+                "SELECT MAX(sortorder) FROM {mootimeter_pages} WHERE instance = :instance",
+                ['instance' => $cm->instance]
+            );
+            $visible = get_config('mod_mootimeter', 'default_new_page_visibility');
+            $page = (object) [
+                'instance' => $cm->instance,
+                'tool' => $tool,
+                'visible' => $visible ? self::PAGE_VISIBLE : self::PAGE_UNVISIBLE,
+                // Deleting pages leaves gaps, so the number of pages could collide with an existing sort order.
+                'sortorder' => $maxsortorder === null ? 0 : (int) $maxsortorder + 1,
+                'timecreated' => self::now(),
+                'timemodified' => self::now(),
+            ];
+            $page->id = $DB->insert_record('mootimeter_pages', $page);
+            return $page;
+        });
 
         $toolhelper->hook_after_new_page_created($page);
         $this->notify_data_changed((int) $cm->instance, self::CHANGE_PAGELIST);
@@ -204,10 +209,23 @@ class helper {
     /**
      * Move a page to another position.
      *
+     * Callers inside a transaction acquire {@see self::instance_lock_key()} before the transaction, so the lock is held
+     * until the commit.
+     *
      * @param \stdClass $page
      * @param int $position zero based position in the list of all pages of the activity
      */
     public function move_page(\stdClass $page, int $position): void {
+        self::with_lock(self::instance_lock_key((int) $page->instance), fn() => $this->move_page_locked($page, $position));
+    }
+
+    /**
+     * Move a page to another position, see {@see self::move_page()}.
+     *
+     * @param \stdClass $page
+     * @param int $position
+     */
+    private function move_page_locked(\stdClass $page, int $position): void {
         global $DB;
 
         $pages = array_values(array_filter($this->get_pages($page->instance), fn($other) => $other->id != $page->id));
@@ -682,6 +700,19 @@ class helper {
      */
     public static function page_lock_key(int $pageid): string {
         return 'page_' . $pageid;
+    }
+
+    /**
+     * Get the name of the lock of the page list of an activity.
+     *
+     * The lock serialises changes of the order of the pages, which read and write the sort order of all pages. It is
+     * acquired before the lock of a page.
+     *
+     * @param int $instanceid id of the mootimeter instance
+     * @return string
+     */
+    public static function instance_lock_key(int $instanceid): string {
+        return 'instance_' . $instanceid;
     }
 
     /**

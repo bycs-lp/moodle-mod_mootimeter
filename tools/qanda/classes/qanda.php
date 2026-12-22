@@ -666,8 +666,8 @@ class qanda extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
-        $questions = $this->sort_questions($page, $this->get_questions($page), self::ORDER_TOP);
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
+        $questions = $this->sort_questions($page, $this->get_visible_questions($access), self::ORDER_TOP);
         $names = $this->get_participant_names($page, array_map(fn(\stdClass $q): int => (int) $q->usermodified, $questions));
         $anonymous = $this->is_anonymous($page);
         $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');

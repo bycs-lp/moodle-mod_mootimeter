@@ -148,10 +148,17 @@ class pages {
         api_util::require_sesskey($request);
         access::for_page($mootimeterpage)->require_moderator();
         $helper = new helper();
-        api_util::change_page($request, $mootimeterpage, fn() => (new page_updater($helper))->update(
+        $body = api_util::get_body($request);
+        $update = fn() => api_util::change_page($request, $mootimeterpage, fn() => (new page_updater($helper))->update(
             $mootimeterpage,
-            api_util::get_body($request),
+            $body,
         ));
+        if (array_key_exists('position', $body)) {
+            // Moving reads and writes the order of all pages, the lock is held until the change is committed.
+            helper::with_lock(helper::instance_lock_key((int) $mootimeterpage->instance), $update);
+        } else {
+            $update();
+        }
 
         // The entity tag is read before the payload, so it is never newer than the exported data.
         $response = api_util::with_page_etag($response, $mootimeterpage);

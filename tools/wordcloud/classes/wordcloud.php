@@ -323,15 +323,22 @@ class wordcloud extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
+        $records = $access->filter_visible(
+            $this->get_answers(self::ANSWER_TABLE, $page->id),
+            fn(\stdClass $answer): int => (int) $answer->usermodified
+        );
+        $counts = [];
+        foreach ($records as $answer) {
+            $counts[(string) $answer->answer] = ($counts[(string) $answer->answer] ?? 0) + 1;
+        }
         $summary = [];
-        foreach ($this->get_answers_grouped(self::ANSWER_TABLE, $page->id, self::ANSWER_COLUMN) as $text => $count) {
+        foreach ($counts as $text => $count) {
             $summary[] = [(string) $text, $count];
         }
         usort($summary, fn(array $a, array $b): int => $b[1] <=> $a[1] ?: strcmp($a[0], $b[0]));
 
         $answers = [];
-        $records = $this->get_answers(self::ANSWER_TABLE, $page->id);
         $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');
         $anonymous = $this->is_anonymous($page);
         if ($anonymous) {

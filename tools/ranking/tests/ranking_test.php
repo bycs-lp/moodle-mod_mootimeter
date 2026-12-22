@@ -19,6 +19,7 @@ namespace mootimetertool_ranking;
 use mod_mootimeter\exception\conflict_exception;
 use mod_mootimeter\exception\validation_exception;
 use mod_mootimeter\helper;
+use mod_mootimeter\local\access;
 use mod_mootimeter\local\completion_calculator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -245,7 +246,7 @@ final class ranking_test extends \advanced_testcase {
         foreach ([1, 2] as $ignored) {
             $this->participant();
             $PAGE = new \moodle_page();
-            $access = \mod_mootimeter\local\access::for_page($this->page);
+            $access = access::for_page($this->page);
             $data = $ranking->export_page_data($access);
             // Participants get public ids, they do not reveal the order the statements were written in.
             $orders[] = array_map(fn(int $id): int => $ranking->resolve_item_id($access, $id), array_column($data['items'], 'id'));
@@ -256,7 +257,7 @@ final class ranking_test extends \advanced_testcase {
 
         $ranking->submit_response($this->page, array_reverse($ids));
         $PAGE = new \moodle_page();
-        $access = \mod_mootimeter\local\access::for_page($this->page);
+        $access = access::for_page($this->page);
         $data = $ranking->export_page_data($access);
         $public = array_map(fn(int $id): int => $ranking->export_item_id($access, $id), array_reverse($ids));
         $this->assertSame($public, array_column($data['items'], 'id'));
@@ -297,7 +298,7 @@ final class ranking_test extends \advanced_testcase {
         $ranking->submit_response($this->page, [$ids[1], $ids[0]]);
 
         $context = \core\context\module::instance($this->module->cmid);
-        [$summary, $rankings] = $ranking->export_results_csv($this->page, $context);
+        [$summary, $rankings] = $ranking->export_results_csv($this->page, $context, access::for_page($this->page));
 
         $this->assertSame([[1, 'B', 1.0, 2], [2, 'A', 2.0, 1]], $summary['rows']);
         $this->assertSame([[get_string('anonymous_name', 'mod_mootimeter'), 'B > A', '']], $rankings['rows']);

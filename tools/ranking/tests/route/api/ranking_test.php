@@ -98,9 +98,13 @@ final class ranking_test extends route_testcase {
     }
 
     /**
-     * A moderator of one group can not delete a ranking that also ranks suggestions of another group.
+     * Separate groups: the student is in groups 1 and 2, another student in group 2 and a non-editing teacher with the
+     * moderator capability in group 1. Both students suggested a statement, the ranking phase has started.
+     *
+     * @param array $settings further settings of the page
+     * @return \stdClass the moderator of group 1
      */
-    public function test_delete_response_of_other_groups(): void {
+    private function setup_groups(array $settings = []): \stdClass {
         global $DB;
 
         $generator = $this->getDataGenerator();
@@ -118,13 +122,21 @@ final class ranking_test extends route_testcase {
         }
 
         $this->setUser($this->teacher);
-        $this->api('PATCH', $this->path, ['source' => 'participants']);
+        $this->api('PATCH', $this->path, ['source' => 'participants'] + $settings);
         $this->setUser($other);
         $this->api('POST', $this->path . '/items', ['text' => 'Group two']);
         $this->setUser($this->student);
         $this->api('POST', $this->path . '/items', ['text' => 'Both groups']);
         $this->setUser($this->teacher);
         $this->api('PATCH', $this->path, ['phase' => 'rank']);
+        return $groupteacher;
+    }
+
+    /**
+     * A moderator of one group can not delete a ranking that also ranks suggestions of another group.
+     */
+    public function test_delete_response_of_other_groups(): void {
+        $groupteacher = $this->setup_groups();
         $this->setUser($this->student);
         $ids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
         $this->assertCount(2, $ids);
@@ -134,6 +146,33 @@ final class ranking_test extends route_testcase {
         $this->assert_problem($this->api('DELETE', $this->path . '/responses/' . $created['id']), 403, 'nopermissions');
         $this->setUser($this->teacher);
         $this->assertSame(204, $this->api('DELETE', $this->path . '/responses/' . $created['id'])->getStatusCode());
+    }
+
+    /**
+     * Votes only for suggestions of another group are hidden from the moderator of a group: no response, no count.
+     */
+    public function test_response_with_hidden_votes_only(): void {
+        $groupteacher = $this->setup_groups(['method' => 'votes']);
+        $this->setUser($this->student);
+        $items = array_column($this->payload($this->api('GET', $this->path))['items'], 'id', 'text');
+        $voted = $this->api('PUT', $this->path . '/items/' . $items['Group two'] . '/vote', ['value' => 1]);
+        $this->assertSame(204, $voted->getStatusCode(), (string) $voted->getBody());
+        $this->setUser($this->teacher);
+        $all = $this->payload($this->api('GET', $this->path . '/responses'))['items'];
+        $this->assertCount(1, $all);
+        $responseid = $all[0]['id'];
+
+        $this->setUser($groupteacher);
+        $this->assertSame([], $this->payload($this->api('GET', $this->path . '/responses'))['items']);
+        $this->assert_problem($this->api('GET', $this->path . '/responses/' . $responseid), 404);
+        $this->assertSame(0, $this->payload($this->api('GET', $this->path . '/results'))['responses']);
+        $page = (new ranking())->get_page($this->page->id);
+        [, $rankings] = (new ranking())->export_results_csv(
+            $page,
+            \core\context\module::instance($this->mootimeter->cmid),
+            \mod_mootimeter\local\access::for_page($page),
+        );
+        $this->assertSame([], $rankings['rows']);
     }
 
     /**

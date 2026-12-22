@@ -78,6 +78,14 @@ final class groups_test extends \advanced_testcase {
         $this->assertSame(['Group one'], array_column($words, 'text'));
         $questions = $qanda->get_visible_questions(access::for_page($qandapage));
         $this->assertSame(['Group one'], array_values(array_column($questions, 'text')));
+        // The download filters the same way, e.g. for moderators of one group.
+        $context = \core\context\module::instance($module->cmid);
+        [$terms, $answers] = $wordcloud->export_results_csv($wordcloudpage, $context, access::for_page($wordcloudpage));
+        $this->assertSame([['Group one', 1]], $terms['rows']);
+        $this->assertCount(1, $answers['rows']);
+        [$section] = $qanda->export_results_csv($qandapage, $context, access::for_page($qandapage));
+        $this->assertSame(['Group one'], array_column($section['rows'], 1));
+        $this->assertSame(0, $section['rows'][0][2]);
 
         $this->setUser($teacher);
         $PAGE = new \moodle_page();

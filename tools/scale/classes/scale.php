@@ -485,9 +485,9 @@ class scale extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
         [$min, $max] = $this->get_range($page);
-        $statistics = $this->get_statistics($page);
+        $statistics = $this->get_statistics($page, $access);
         $texts = [];
         $summary = [];
         foreach ($this->get_statements($page) as $statement) {
@@ -497,7 +497,7 @@ class scale extends \mod_mootimeter\toolhelper {
             $summary[] = array_merge([$text, $row['count'], $row['mean'] ?? '', $row['median'] ?? ''], $row['counts']);
         }
 
-        $responses = $this->get_responses($page);
+        $responses = $access->filter_visible($this->get_responses($page), fn(array $response): int => $response['userid']);
         $anonymous = $this->is_anonymous($page);
         if ($anonymous) {
             $responses = $this->order_anonymously($page, $responses, fn(array $response): int => $response['userid']);

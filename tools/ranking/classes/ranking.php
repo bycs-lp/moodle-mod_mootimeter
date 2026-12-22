@@ -283,7 +283,8 @@ class ranking extends \mod_mootimeter\toolhelper {
 
     /**
      * Restrict responses to the visible statements. Sorted rankings are renumbered, so the places refer to the
-     * visible list; votes keep their values.
+     * visible list; votes keep their values. Responses without any visible statement are left out entirely, otherwise
+     * the name and time of a hidden submission would show up.
      *
      * @param \stdClass $page
      * @param array[] $responses see {@see self::get_responses()}
@@ -292,7 +293,7 @@ class ranking extends \mod_mootimeter\toolhelper {
      */
     protected function restrict_responses(\stdClass $page, array $responses, array $visible): array {
         $sorted = $this->get_method($page) === self::METHOD_ORDER;
-        return array_map(function (array $response) use ($visible, $sorted): array {
+        $restricted = array_map(function (array $response) use ($visible, $sorted): array {
             $response['itemids'] = array_values(array_filter($response['itemids'], fn(int $id): bool => isset($visible[$id])));
             if ($sorted) {
                 $response['values'] = [];
@@ -304,6 +305,7 @@ class ranking extends \mod_mootimeter\toolhelper {
             }
             return $response;
         }, $responses);
+        return array_filter($restricted, fn(array $response): bool => (bool) $response['itemids']);
     }
 
     /**
@@ -981,8 +983,11 @@ class ranking extends \mod_mootimeter\toolhelper {
         if ($access) {
             $responses = $access->filter_visible($responses, fn(array $response): int => $response['userid']);
         }
+        $items = $this->get_visible_items($page, $access);
+        // A participant of several groups may have ranked statements of a group the user does not see, rankings of
+        // hidden statements only are not counted.
+        $responses = $this->restrict_responses($page, $responses, $items);
         if ($this->get_method($page) === self::METHOD_VOTES) {
-            $items = $this->get_visible_items($page, $access);
             $result = [];
             foreach ($this->get_scores($page, $access) as $id => $score) {
                 $result[] = [
@@ -999,12 +1004,10 @@ class ranking extends \mod_mootimeter\toolhelper {
             return ['items' => $result, 'responses' => count($responses), 'fullyCorrect' => null];
         }
 
-        $items = $this->get_visible_items($page, $access);
         $solution = $this->uses_correct_order($page) ? array_map('intval', array_keys($items)) : null;
         $positions = array_fill_keys(array_keys($items), []);
         $fullycorrect = 0;
-        // A participant of several groups may have ranked statements of a group the user does not see.
-        foreach ($this->restrict_responses($page, $responses, $items) as $response) {
+        foreach ($responses as $response) {
             foreach ($response['itemids'] as $index => $itemid) {
                 $positions[$itemid][] = $index + 1;
             }
@@ -1061,8 +1064,8 @@ class ranking extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
-        $results = $this->calculate_results($page);
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
+        $results = $this->calculate_results($page, $access);
         $votes = $this->get_method($page) === self::METHOD_VOTES;
         $summary = [];
         foreach ($results['items'] as $place => $item) {
@@ -1071,8 +1074,13 @@ class ranking extends \mod_mootimeter\toolhelper {
                 : [$place + 1, $item['text'], $item['averagePosition'] ?? '', $item['correctPosition'] ?? ''];
         }
 
-        $items = $this->get_items($page);
-        $responses = $this->get_responses($page);
+        // In separate groups the suggestions of other groups and the rankings of their members stay hidden.
+        $items = $this->get_visible_items($page, $access);
+        $responses = $this->restrict_responses(
+            $page,
+            $access->filter_visible($this->get_responses($page), fn(array $response): int => $response['userid']),
+            $items
+        );
         $anonymous = $this->is_anonymous($page);
         if ($anonymous) {
             $responses = $this->order_anonymously($page, $responses, fn(array $response): int => $response['userid']);
