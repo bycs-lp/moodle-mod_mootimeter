@@ -313,7 +313,6 @@ class questions {
 
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'qanda');
-        $question = static::get_visible_question($access, $request);
         $changes = array_intersect_key(api_util::get_body($request), array_flip(['text', 'answered', 'hidden', 'pinned']));
         if (!$access->ismoderator) {
             if (array_diff(array_keys($changes), ['text'])) {
@@ -322,8 +321,9 @@ class questions {
         }
         $qanda = new qanda();
 
-        $update = function () use ($DB, $access, $qanda, $mootimeterpage, $question, $changes): void {
-            // Checked under the lock, the submission may be closed meanwhile.
+        $update = function () use ($DB, $access, $qanda, $mootimeterpage, $request, $changes): void {
+            // Loaded and checked under the lock, the question may be hidden or the submission closed meanwhile.
+            $question = static::get_visible_question($access, $request);
             static::require_author_or_moderator($access, $question);
             // Votes for a changed question would support something else. Votes of all groups count, also the ones the
             // author does not see.
@@ -381,10 +381,10 @@ class questions {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'qanda');
-        $question = static::get_visible_question($access, $request);
 
-        // Checked under the lock, the submission may be closed meanwhile.
-        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $question): void {
+        // Loaded and checked under the lock, the question may be hidden or the submission closed meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $request): void {
+            $question = static::get_visible_question($access, $request);
             static::require_author_or_moderator($access, $question);
             (new qanda())->delete_question($mootimeterpage, $question);
         }, false);

@@ -114,6 +114,13 @@ function useSubmission(submissionOpen, closesAt) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const sending = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => setProblem(""), [submissionOpen, closesAt]);
   const run = /* @__PURE__ */ __name(async (send) => {
     if (sending.current) {
@@ -126,6 +133,9 @@ function useSubmission(submissionOpen, closesAt) {
       await send();
       return true;
     } catch (error) {
+      if (!mounted.current) {
+        return false;
+      }
       if (error instanceof ApiError && [STATUS_NO_RESPONSE, 409, 412, 422].includes(error.status)) {
         setProblem(errorMessage(error));
       } else {
@@ -134,7 +144,9 @@ function useSubmission(submissionOpen, closesAt) {
       return false;
     } finally {
       sending.current = false;
-      setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+      }
     }
   }, "run");
   return { busy, problem, setProblem, run };

@@ -137,6 +137,26 @@ final class options_test extends route_testcase {
     }
 
     /**
+     * Replacing the options by the same ones changes no revision, the clients do not reload.
+     */
+    public function test_replace_options_unchanged(): void {
+        $quiz = new quiz();
+        $items = array_map(
+            fn(\stdClass $option): array => ['id' => (int) $option->id, 'text' => (string) $option->optiontext],
+            array_values($quiz->get_answer_options($this->page->id))
+        );
+        $settings = $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS);
+        $answers = $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_ANSWERS);
+
+        $quiz->replace_options($this->page, $items);
+
+        $this->assertSame($settings, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS));
+        $this->assertSame($answers, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_ANSWERS));
+        $quiz->replace_options($this->page, array_merge($items, [['text' => 'New']]));
+        $this->assertNotSame($settings, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS));
+    }
+
+    /**
      * Foreign option ids and too many new options are rejected.
      */
     public function test_replace_options_errors(): void {

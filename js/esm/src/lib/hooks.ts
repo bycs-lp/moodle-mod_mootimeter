@@ -229,7 +229,15 @@ export function useSubmission(submissionOpen: boolean, closesAt: string | null):
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState('');
     const sending = useRef(false);
+    // The view may be left while a submission is still sent, its outcome then belongs to nobody.
+    const mounted = useRef(true);
 
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
     useEffect(() => setProblem(''), [submissionOpen, closesAt]);
 
     const run = async(send: () => Promise<unknown>): Promise<boolean> => {
@@ -243,6 +251,9 @@ export function useSubmission(submissionOpen: boolean, closesAt: string | null):
             await send();
             return true;
         } catch (error) {
+            if (!mounted.current) {
+                return false;
+            }
             if (error instanceof ApiError && [STATUS_NO_RESPONSE, 409, 412, 422].includes(error.status)) {
                 // Shown next to the submit button, also without network, the input is kept for another attempt.
                 setProblem(errorMessage(error));
@@ -252,7 +263,9 @@ export function useSubmission(submissionOpen: boolean, closesAt: string | null):
             return false;
         } finally {
             sending.current = false;
-            setBusy(false);
+            if (mounted.current) {
+                setBusy(false);
+            }
         }
     };
 

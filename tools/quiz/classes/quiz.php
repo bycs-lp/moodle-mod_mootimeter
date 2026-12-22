@@ -356,7 +356,7 @@ class quiz extends \mod_mootimeter\toolhelper {
      */
     public function replace_options(\stdClass $page, array $items): void {
         // Under the page lock, so answers can not select options that are deleted in between.
-        self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $items): void {
+        $changed = self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $items): bool {
             global $DB, $USER;
 
             $existing = $this->get_answer_options($page->id);
@@ -382,8 +382,10 @@ class quiz extends \mod_mootimeter\toolhelper {
             }
 
             // One transaction: the clients reload once after the commit, not once per option.
-            $this->transaction(function () use ($DB, $USER, $page, $items, $existing, $keep): void {
+            return $this->transaction(function () use ($DB, $USER, $page, $items, $existing, $keep): bool {
                 $removed = array_diff(array_keys($existing), array_keys($keep));
+                // An import of the same options changes nothing, the clients do not need to reload.
+                $modified = (bool) $removed;
                 if ($removed) {
                     [$insql, $params] = $DB->get_in_or_equal($removed, SQL_PARAMS_NAMED);
                     $DB->delete_records_select($this->get_answer_table(), "optionid $insql", $params);
@@ -417,16 +419,23 @@ class quiz extends \mod_mootimeter\toolhelper {
                         $option->optiontext = $text;
                         $option->timemodified = self::now();
                         $DB->update_record($this->get_answer_option_table(), $option);
+                        $modified = true;
                     }
                 }
                 if ($new) {
                     $DB->insert_records($this->get_answer_option_table(), $new);
+                    $modified = true;
                 }
-                $this->clear_caches((int) $page->id);
-                $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+                if ($modified) {
+                    $this->clear_caches((int) $page->id);
+                    $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+                }
+                return $modified;
             });
         });
-        $this->queue_completion_recalculation((int) $page->instance);
+        if ($changed) {
+            $this->queue_completion_recalculation((int) $page->instance);
+        }
     }
 
     /**
