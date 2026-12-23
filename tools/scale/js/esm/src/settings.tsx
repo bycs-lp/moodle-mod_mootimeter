@@ -30,7 +30,7 @@ import {
 import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {confirmDelete, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
-import {COMPONENT, type ScaleData} from './types';
+import {COMPONENT, MAX_LENGTH, type ScaleData} from './types';
 
 type Item = {id?: number; text: string};
 
@@ -90,6 +90,7 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                     value={data[key]}
                     label={s[key.toLowerCase()]}
                     placeholder={s[key.toLowerCase()]}
+                    maxLength={MAX_LENGTH}
                     onSave={(value) => save({[key]: value})}
                 />
             ))}
@@ -103,6 +104,7 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                             value={item.text}
                             label={`${s.statement} ${index + 1}`}
                             placeholder={s.statement_placeholder}
+                            maxLength={MAX_LENGTH}
                             etag={etag}
                             onSave={(text, draftEtag) => saveStatements(
                                 items.map((other, i) => (i === index ? {...other, text} : other)),

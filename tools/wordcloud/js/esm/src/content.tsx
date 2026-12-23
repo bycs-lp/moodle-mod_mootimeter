@@ -24,11 +24,11 @@
 
 import React, {useState} from 'react';
 import {post, remove as removeResource} from '@moodle/lms/mod_mootimeter/lib/api';
-import {Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
+import {AnonymityHint, Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {confirmDelete, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
-import {COMPONENT, type WordcloudData} from './types';
+import {COMPONENT, MAX_LENGTH, type WordcloudData} from './types';
 
 /**
  * Lets participants submit words and shows their own submissions.
@@ -36,11 +36,12 @@ import {COMPONENT, type WordcloudData} from './types';
  * @param {ToolViewProps} props
  * @returns {React.JSX.Element}
  */
-export default function Content({page, isModerator, settingsVersion, answersVersion, refresh}: ToolViewProps): React.JSX.Element {
+export default function Content({page, isModerator, settingsVersion, refresh}: ToolViewProps): React.JSX.Element {
     const s = useStrings('mootimetertool_wordcloud', ['submit', 'type_answer']);
     const m = useStrings('mod_mootimeter', ['delete_single_answer_dialog_title', 'delete_single_answer_dialog_question']);
     const c = useStrings('core', ['delete']);
-    const data = useResource<WordcloudData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
+    // Only the own answers are shown, the ones of others need no reload.
+    const data = useResource<WordcloudData>(COMPONENT, `/pages/${page.id}`, [settingsVersion]);
     const [answer, setAnswer] = useState('');
     const submission = useSubmission(page.submissionOpen, page.closesAt);
 
@@ -93,6 +94,7 @@ export default function Content({page, isModerator, settingsVersion, answersVers
                     className="mootimeter-input mootimeterfullwidth mtmt-wc-answerinput"
                     aria-label={s.type_answer}
                     placeholder={s.type_answer}
+                    maxLength={MAX_LENGTH}
                     value={answer}
                     autoFocus
                     onChange={(e) => {
@@ -101,6 +103,7 @@ export default function Content({page, isModerator, settingsVersion, answersVers
                     }}
                 />
                 <SubmitButton label={s.submit} busy={submission.busy} />
+                <AnonymityHint page={page} isModerator={isModerator} />
             </form>}
         </div>
     );

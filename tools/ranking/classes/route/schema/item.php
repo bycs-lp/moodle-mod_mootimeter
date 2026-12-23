@@ -36,7 +36,8 @@ class item extends schema_object implements referenced_object {
     public function __construct() {
         parent::__construct(content: [
             'id' => new field(param::INT, 'Id of the statement.'),
-            'text' => new field(param::TEXT, 'The statement.'),
+            'text' => new field(param::TEXT, 'The statement as plain text, for moderators as it is stored.'),
+            'textHtml' => new field(param::RAW, 'The statement formatted with format_string().'),
             'suggested' => new field(param::BOOL, 'Whether a participant suggested the statement.'),
             'isOwn' => new field(param::BOOL, 'Whether the current user suggested the statement.'),
             'myVote' => new field(param::INT, 'Vote of the current user: 1, -1 or 0.'),

@@ -50,14 +50,16 @@ const Chart = await requireAsync<ChartModule>('core/chartjs');
 const FONT_SIZE = 25;
 
 /**
- * Set the font size of the texts of one chart. The defaults of Chart.js are shared by all charts of the page, other
- * charts must keep their sizes.
+ * Set the size and the colour of the texts of one chart. The defaults of Chart.js are shared by all charts of the page,
+ * other charts must keep theirs. The colour is the one of the text around the chart, so it follows the dark mode.
  *
  * @param config
- * @returns The configuration with the font sizes.
+ * @param canvas
+ * @returns The configuration with the styles of the texts.
  */
-const withFontSize = (config: ChartConfig): ChartConfig => {
+const withTextStyle = (config: ChartConfig, canvas: HTMLCanvasElement): ChartConfig => {
     const font = {size: FONT_SIZE};
+    const {color} = window.getComputedStyle(canvas);
     const options = config.options as {
         plugins?: Record<string, Record<string, unknown>>;
         scales?: Record<string, Record<string, unknown>>;
@@ -65,7 +67,7 @@ const withFontSize = (config: ChartConfig): ChartConfig => {
     const plugins = options.plugins ?? {};
     const scales = Object.fromEntries(['x', 'y', ...Object.keys(options.scales ?? {})].map((axis) => {
         const scale = options.scales?.[axis] ?? {};
-        return [axis, {...scale, ticks: {...(scale.ticks as Record<string, unknown> ?? {}), font}}];
+        return [axis, {...scale, ticks: {...(scale.ticks as Record<string, unknown> ?? {}), font, color}}];
     }));
     return {
         ...config,
@@ -74,7 +76,10 @@ const withFontSize = (config: ChartConfig): ChartConfig => {
             ...(config.type === 'pie' ? {} : {scales}),
             plugins: {
                 ...plugins,
-                legend: {...plugins.legend, labels: {...(plugins.legend?.labels as Record<string, unknown> ?? {}), font}},
+                legend: {
+                    ...plugins.legend,
+                    labels: {...(plugins.legend?.labels as Record<string, unknown> ?? {}), font, color},
+                },
                 tooltip: {...plugins.tooltip, titleFont: font, bodyFont: font},
             },
         },
@@ -98,12 +103,12 @@ export function useChart(canvas: RefObject<HTMLCanvasElement | null>, config: Ch
         const current = chart.current;
         if (current && current.canvas === canvas.current && current.config.type === config.type) {
             current.data = config.data;
-            current.options = withFontSize(config).options;
+            current.options = withTextStyle(config, canvas.current).options;
             current.update('none');
             return;
         }
         current?.destroy();
-        chart.current = new Chart(canvas.current, withFontSize(config));
+        chart.current = new Chart(canvas.current, withTextStyle(config, canvas.current));
     }, [key]);
 
     useEffect(() => () => chart.current?.destroy(), []);

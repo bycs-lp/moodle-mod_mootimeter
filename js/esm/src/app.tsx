@@ -47,8 +47,9 @@ const MAX_BACKOFF_INTERVAL = 60000;
  * @param {number} pageid
  * @param {View} view
  * @param {boolean} fullscreen
+ * @param {boolean} addEntry whether the back button of the browser returns to the view shown before
  */
-const updateUrl = (pageid: number, view: View, fullscreen: boolean) => {
+const updateUrl = (pageid: number, view: View, fullscreen: boolean, addEntry: boolean) => {
     const url = new URL(window.location.href);
     const params: Record<string, string | null> = {
         pageid: pageid ? String(pageid) : null,
@@ -64,7 +65,32 @@ const updateUrl = (pageid: number, view: View, fullscreen: boolean) => {
             url.searchParams.set(name, value);
         }
     });
-    window.history.replaceState(null, '', url);
+    if (url.href === window.location.href) {
+        return;
+    }
+    if (addEntry) {
+        window.history.pushState(null, '', url);
+    } else {
+        window.history.replaceState(null, '', url);
+    }
+};
+
+/**
+ * Read the page and the view from the URL, the counterpart of {@link updateUrl}.
+ *
+ * @returns {{pageId: number, view: View}}
+ */
+const readUrl = (): {pageId: number; view: View} => {
+    const params = new URL(window.location.href).searchParams;
+    let view: View = 'question';
+    if (params.get('r')) {
+        view = 'results';
+    } else if (params.get('o')) {
+        view = 'overview';
+    } else if (params.get('a')) {
+        view = 'addpage';
+    }
+    return {pageId: Number(params.get('pageid')) || 0, view};
 };
 
 /**
@@ -94,7 +120,8 @@ type PolledUpdates = Updates & {
  *
  * The next poll starts once the previous one finished, a poll without response is aborted after the timeout of the
  * API client. After failures the interval doubles up to a maximum, so a server in trouble is not flooded. Switching the
- * page or the group aborts the running poll.
+ * page or the group aborts the running poll. Only the end of the session stops polling: an activity hidden for a while
+ * is polled on.
  *
  * @param {number} cmId
  * @param {number} pageId the page shown
@@ -113,6 +140,7 @@ function useUpdates(cmId: number, pageId: number, groupId: number, refreshInterv
         let active = true;
         let timer: number | undefined;
         let failures = 0;
+        let reported = false;
         const controller = new AbortController();
         const interval = Math.max(MIN_REFRESH_INTERVAL, refreshInterval || 0);
         const poll = async() => {
@@ -124,6 +152,7 @@ function useUpdates(cmId: number, pageId: number, groupId: number, refreshInterv
                         {signal: controller.signal},
                     );
                     failures = 0;
+                    reported = false;
                     if (active) {
                         setUpdates((old) => (old.pageId === pageId && sameUpdates(old, latest) ? old : {...latest, pageId}));
                         const offset = Date.parse(latest.serverTime) - Date.now();
@@ -133,10 +162,13 @@ function useUpdates(cmId: number, pageId: number, groupId: number, refreshInterv
                     if (!active) {
                         return;
                     }
-                    // The session expired or the access was revoked, further requests would fail as well.
-                    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-                        active = false;
+                    const status = error instanceof ApiError ? error.status : STATUS_NO_RESPONSE;
+                    if ([401, 403, 404].includes(status) && !reported) {
+                        reported = true;
                         displayError(error);
+                    }
+                    if (status === 401) {
+                        active = false;
                         return;
                     }
                     // Other failures, e.g. network interruptions, are transient and retried less and less often.
@@ -360,6 +392,9 @@ export default function App(props: AppProps): React.JSX.Element {
         'announce_pagesadded', 'announce_resultspublished', 'announce_submissionclosed', 'announce_submissionopened',
     ]);
 
+    // Whether the next change of the view was made by the user, others do not get an entry in the browser history.
+    const navigated = useRef(false);
+
     const refresh = useCallback(() => setLocalVersion((version) => version + 1), []);
     const reloadPages = useCallback(() => setPagesReload((count) => count + 1), []);
 
@@ -368,7 +403,21 @@ export default function App(props: AppProps): React.JSX.Element {
         preloadStrings('mod_mootimeter', ['loading', 'pagelocked', 'pagedeleted', 'please_select_a_page']).catch(displayError);
     }, []);
 
-    useEffect(() => updateUrl(pageId, view, fullscreen), [pageId, view, fullscreen]);
+    useEffect(() => {
+        updateUrl(pageId, view, fullscreen, navigated.current);
+        navigated.current = false;
+    }, [pageId, view, fullscreen]);
+
+    // The back and forward buttons of the browser.
+    useEffect(() => {
+        const listener = () => {
+            const target = readUrl();
+            setPageId(target.pageId);
+            setView(target.view);
+        };
+        window.addEventListener('popstate', listener);
+        return () => window.removeEventListener('popstate', listener);
+    }, []);
 
     // The edit mode switch of core changes the edit mode of the session, the app follows without reloading the page.
     useEffect(() => {
@@ -510,21 +559,37 @@ export default function App(props: AppProps): React.JSX.Element {
 
     const selectPage = (id: number) => {
         focusHeading.current = id !== pageId;
+        navigated.current = id !== pageId || view !== 'question';
         setPageId(id);
         setView('question');
     };
 
+    const selectView = (selected: View) => {
+        navigated.current = selected !== view;
+        setView(selected);
+    };
+
+    // A double click must not add two pages.
+    const adding = useRef(false);
     const addPage = async(tool: string) => {
+        if (adding.current) {
+            return;
+        }
+        adding.current = true;
         try {
             const created = await post<PageInfo>('mod_mootimeter', `/instances/${cmId}/pages`, {tool});
             setPages(await getAll<PageListItem>('mod_mootimeter', `/instances/${cmId}/pages?sort=number`));
             // A new page has to be configured.
-            enableEditMode();
-            setIsEditing(true);
+            if (!isEditing) {
+                enableEditMode();
+                setIsEditing(true);
+            }
             setPageId(created.id);
             setView('question');
         } catch (error) {
             displayError(error);
+        } finally {
+            adding.current = false;
         }
     };
 
@@ -582,7 +647,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 selected={pageId}
                                 isEditing={isModerator && isEditing}
                                 onSelect={selectPage}
-                                onAddPage={() => setView('addpage')}
+                                onAddPage={() => selectView('addpage')}
                                 onMove={movePage}
                                 onToggleVisibility={isModerator ? toggleVisibility : undefined}
                             />
@@ -615,7 +680,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             {...toolprops}
                             view={view}
                             fullscreen={fullscreen}
-                            onView={setView}
+                            onView={selectView}
                             onFullscreen={setFullscreen}
                         />
                         {toolprops.page.supportsAnswers && <StatusBar

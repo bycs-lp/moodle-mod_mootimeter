@@ -50,7 +50,15 @@ class recalculate_completion extends adhoc_task {
         if ($runat) {
             $task->set_next_run_time($runat);
         }
-        \core\task\manager::queue_adhoc_task($task, true);
+        foreach (\core\task\manager::get_adhoc_tasks('\\' . self::class) as $queued) {
+            // A task that already runs may have passed the users affected by this change, one that failed too often never
+            // runs again. Both do not count.
+            $waiting = !$queued->get_timestarted() && $queued->get_attempts_available() > 0;
+            if ($waiting && $queued->get_custom_data_as_string() === $task->get_custom_data_as_string()) {
+                return;
+            }
+        }
+        \core\task\manager::queue_adhoc_task($task);
     }
 
     #[\Override]

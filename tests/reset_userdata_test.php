@@ -135,4 +135,37 @@ final class reset_userdata_test extends advanced_testcase {
         $this->assertSame([], $status);
         $this->assertEquals(1, $DB->count_records('mootimetertool_wordcloud_answers', ['pageid' => $page->id]));
     }
+
+    /**
+     * Only the pages of the selected tools start again, with open submissions and without the revealed solution.
+     */
+    public function test_reset_userdata_state(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/mootimeter/lib.php');
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $module = $generator->create_module('mootimeter', ['course' => $course->id]);
+        $helper = new helper();
+        $pages = [];
+        foreach (['quiz', 'poll'] as $tool) {
+            $pages[$tool] = $generator->get_plugin_generator('mod_mootimeter')
+                ->create_page(['instance' => $module->id, 'tool' => $tool]);
+            $helper->set_submission_open($pages[$tool], false);
+        }
+        $helper->set_tool_config($pages['quiz'], 'showanswercorrection', '1');
+
+        mootimeter_reset_userdata((object) [
+            'id' => $course->id,
+            'courseid' => $course->id,
+            'reset_mootimetertool_quiz_answers' => 1,
+        ]);
+
+        $this->assertTrue($helper->is_submission_open($pages['quiz']));
+        $this->assertEmpty(helper::get_tool_config($pages['quiz'], 'showanswercorrection'));
+        $this->assertFalse($helper->is_submission_open($pages['poll']));
+    }
 }

@@ -24,10 +24,11 @@
 
 import React, {useState} from 'react';
 import {ApiError, post, put} from '@moodle/lms/mod_mootimeter/lib/api';
+import {FormattedHtml} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {addToast, displayError, type ModalContentProps} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {addToast, displayError, plainText, type ModalContentProps} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import Sortable from './sortable';
-import {COMPONENT, type Item} from './types';
+import {COMPONENT, MAX_LENGTH, type Item} from './types';
 
 type AddItemProps = ModalContentProps & {
     pageId: number;
@@ -69,7 +70,7 @@ export function AddItemModal({pageId, onChanged, close}: AddItemProps): React.JS
                 <input
                     type="text"
                     className="form-control"
-                    maxLength={255}
+                    maxLength={MAX_LENGTH}
                     aria-label={s.additem_placeholder}
                     placeholder={s.additem_placeholder}
                     value={text}
@@ -128,8 +129,8 @@ export function CorrectOrderModal({pageId, items, etag, onChanged, close}: Corre
             <Sortable<Item>
                 items={order}
                 keyOf={(item) => item.id}
-                labelOf={(item) => item.text}
-                render={(item) => item.text}
+                labelOf={(item) => plainText(item.textHtml)}
+                render={(item) => <FormattedHtml html={item.textHtml} />}
                 onChange={setOrder}
             />
             <div className="d-flex justify-content-end gap-2 mt-3">

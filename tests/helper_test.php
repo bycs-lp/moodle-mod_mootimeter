@@ -452,9 +452,57 @@ final class helper_test extends \advanced_testcase {
         $helper->set_submission_open($page, false);
         $helper->set_submission_open($otherpage, false);
 
-        $helper->open_submissions_in_course((int) $mootimeter->course);
+        $helper->open_submissions_in_course((int) $mootimeter->course, $page->tool);
 
         $this->assertTrue($helper->is_submission_open($page));
         $this->assertFalse($helper->is_submission_open($otherpage));
+    }
+
+    /**
+     * An answer that waited while the page was deleted is rejected instead of being left behind.
+     */
+    public function test_submit_to_deleted_page(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $mootimeter = $this->create_mootimeter();
+        $page = $this->get_generator()->create_page(['instance' => $mootimeter->id, 'tool' => 'wordcloud']);
+        $wordcloud = new \mootimetertool_wordcloud\wordcloud();
+        $wordcloud->delete_page($page);
+
+        try {
+            $wordcloud->submit_answer($page, 'Late');
+            $this->fail('The page does not exist any more.');
+        } catch (exception\not_found_exception) {
+            $this->assertSame(0, $DB->count_records('mootimetertool_wordcloud_answers', ['pageid' => $page->id]));
+        }
+    }
+
+    /**
+     * Participants reload their page when somebody else deletes their answers, but not for every answer of others.
+     */
+    public function test_delete_answers_revisions(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $mootimeter = $this->create_mootimeter();
+        $page = $this->get_generator()->create_page(['instance' => $mootimeter->id, 'tool' => 'wordcloud']);
+        $student = $this->getDataGenerator()->create_user();
+        $wordcloud = new \mootimetertool_wordcloud\wordcloud();
+        $revision = fn(string $type): int => $wordcloud->get_data_changed((int) $page->id, $type);
+
+        $this->setUser($student);
+        $own = $wordcloud->submit_answer($page, 'First');
+        $other = $wordcloud->submit_answer($page, 'Second');
+        $settings = $revision(helper::CHANGE_SETTINGS);
+        $answers = $revision(helper::CHANGE_ANSWERS);
+        $wordcloud->delete_answer($page, $own);
+        $this->assertSame($settings, $revision(helper::CHANGE_SETTINGS));
+        $this->assertGreaterThan($answers, $revision(helper::CHANGE_ANSWERS));
+
+        $this->setAdminUser();
+        $wordcloud->delete_answer($page, $other);
+        $this->assertGreaterThan($settings, $revision(helper::CHANGE_SETTINGS));
     }
 }

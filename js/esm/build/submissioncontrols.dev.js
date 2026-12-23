@@ -33,18 +33,25 @@ function SubmissionControls({ page, refresh }) {
   const [custom, setCustom] = useState(defaultseconds ? String(defaultseconds) : "");
   useEffect(() => setCustom(defaultseconds ? String(defaultseconds) : ""), [defaultseconds]);
   const menu = useRef(null);
+  const control = useRef(null);
   const running = page.closesAt !== null;
+  const close = /* @__PURE__ */ __name(() => {
+    setOpen(false);
+    control.current?.querySelector("button")?.focus();
+  }, "close");
   useEffect(() => {
     if (!open) {
       return void 0;
     }
     menu.current?.querySelector("button")?.focus();
-    const close = /* @__PURE__ */ __name((e) => e.key === "Escape" && setOpen(false), "close");
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
+    const listener = /* @__PURE__ */ __name((e) => e.key === "Escape" && close(), "listener");
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
   }, [open]);
   const save = /* @__PURE__ */ __name((body) => {
-    setOpen(false);
+    if (open) {
+      close();
+    }
     patch("mod_mootimeter", `/pages/${page.id}`, body).then(refresh).catch(displayError);
   }, "save");
   const startCustom = /* @__PURE__ */ __name((e) => {
@@ -67,15 +74,15 @@ function SubmissionControls({ page, refresh }) {
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-        lineNumber: 87,
+        lineNumber: 96,
         columnNumber: 13
       },
       this
     ),
-    /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-countdown-control", children: [
+    /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-countdown-control", ref: control, children: [
       /* @__PURE__ */ jsxDEV(IconButton, { icon: "fa-clock-o", title: s.countdown, active: running, onClick: () => setOpen(!open) }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-        lineNumber: 94,
+        lineNumber: 103,
         columnNumber: 17
       }, this),
       open && /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-countdown-menu", ref: menu, role: "group", "aria-label": s.countdown, children: running ? /* @__PURE__ */ jsxDEV(Fragment, { children: [
@@ -91,7 +98,7 @@ function SubmissionControls({ page, refresh }) {
           false,
           {
             fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-            lineNumber: 100,
+            lineNumber: 109,
             columnNumber: 37
           },
           this
@@ -108,14 +115,14 @@ function SubmissionControls({ page, refresh }) {
           false,
           {
             fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-            lineNumber: 105,
+            lineNumber: 114,
             columnNumber: 33
           },
           this
         )
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-        lineNumber: 98,
+        lineNumber: 107,
         columnNumber: 29
       }, this) : /* @__PURE__ */ jsxDEV(Fragment, { children: [
         defaultseconds > 0 && /* @__PURE__ */ jsxDEV(
@@ -130,7 +137,7 @@ function SubmissionControls({ page, refresh }) {
           false,
           {
             fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-            lineNumber: 113,
+            lineNumber: 122,
             columnNumber: 37
           },
           this
@@ -147,7 +154,7 @@ function SubmissionControls({ page, refresh }) {
           false,
           {
             fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-            lineNumber: 119,
+            lineNumber: 128,
             columnNumber: 37
           },
           this
@@ -168,38 +175,38 @@ function SubmissionControls({ page, refresh }) {
             false,
             {
               fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-              lineNumber: 125,
+              lineNumber: 134,
               columnNumber: 37
             },
             this
           ),
           /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "btn btn-sm btn-primary", children: s.countdown_start }, void 0, false, {
             fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-            lineNumber: 128,
+            lineNumber: 137,
             columnNumber: 37
           }, this)
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-          lineNumber: 124,
+          lineNumber: 133,
           columnNumber: 33
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-        lineNumber: 111,
+        lineNumber: 120,
         columnNumber: 29
       }, this) }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-        lineNumber: 96,
+        lineNumber: 105,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-      lineNumber: 93,
+      lineNumber: 102,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/submissioncontrols.tsx",
-    lineNumber: 86,
+    lineNumber: 95,
     columnNumber: 9
   }, this);
 }

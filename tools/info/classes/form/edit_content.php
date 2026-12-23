@@ -63,8 +63,10 @@ class edit_content extends dynamic_form {
     #[\Override]
     public function set_data_for_dynamic_submission(): void {
         $access = $this->get_access();
+        $content = (new info())->get_content($access->get_page());
+        $content->contentversion = self::get_version($content);
         $data = file_prepare_standard_editor(
-            (new info())->get_content($access->get_page()),
+            $content,
             'content',
             info::get_editor_options($access->context),
             $access->context,
@@ -73,6 +75,26 @@ class edit_content extends dynamic_form {
             $access->get_page()->id
         );
         $this->set_data($data);
+    }
+
+    /**
+     * Identify the stored content, to notice that somebody else saved while the form was open.
+     *
+     * @param \stdClass $content
+     * @return string
+     */
+    private static function get_version(\stdClass $content): string {
+        return sha1($content->contentformat . $content->content);
+    }
+
+    #[\Override]
+    public function validation($data, $files): array {
+        $errors = parent::validation($data, $files);
+        $stored = (new info())->get_content($this->get_access()->get_page());
+        if (($data['contentversion'] ?? '') !== self::get_version($stored)) {
+            $errors['content_editor'] = get_string('contentchanged', 'mootimetertool_info');
+        }
+        return $errors;
     }
 
     #[\Override]
@@ -104,6 +126,8 @@ class edit_content extends dynamic_form {
 
         $mform->addElement('hidden', 'pageid');
         $mform->setType('pageid', PARAM_INT);
+        $mform->addElement('hidden', 'contentversion');
+        $mform->setType('contentversion', PARAM_ALPHANUM);
 
         $mform->addElement(
             'editor',

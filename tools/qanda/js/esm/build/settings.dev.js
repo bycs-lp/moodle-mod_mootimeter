@@ -41,6 +41,7 @@ function Settings({ page, settingsVersion, refresh }) {
       {
         value: data.votesPerQuestion,
         min: 1,
+        max: 10,
         label: s.votesperquestion,
         onSave: (votesPerQuestion) => save({ votesPerQuestion })
       },
@@ -55,7 +56,7 @@ function Settings({ page, settingsVersion, refresh }) {
     ),
     /* @__PURE__ */ jsxDEV(CheckboxSetting, { value: data.allowOwnVotes, label: s.allowownvotes, onSave: (allowOwnVotes) => save({ allowOwnVotes }) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/settings.tsx",
-      lineNumber: 59,
+      lineNumber: 60,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(
@@ -69,19 +70,32 @@ function Settings({ page, settingsVersion, refresh }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/settings.tsx",
-        lineNumber: 60,
+        lineNumber: 61,
         columnNumber: 13
       },
       this
     ),
-    /* @__PURE__ */ jsxDEV(NumberSetting, { value: data.maxLength, min: 1, label: s.maxlength, onSave: (maxLength) => save({ maxLength }) }, void 0, false, {
-      fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/settings.tsx",
-      lineNumber: 65,
-      columnNumber: 13
-    }, this),
+    /* @__PURE__ */ jsxDEV(
+      NumberSetting,
+      {
+        value: data.maxLength,
+        min: 1,
+        max: 1e3,
+        label: s.maxlength,
+        onSave: (maxLength) => save({ maxLength })
+      },
+      void 0,
+      false,
+      {
+        fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/settings.tsx",
+        lineNumber: 66,
+        columnNumber: 13
+      },
+      this
+    ),
     /* @__PURE__ */ jsxDEV(AnonymousModeSetting, { page, onStored: refresh }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/settings.tsx",
-      lineNumber: 66,
+      lineNumber: 73,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {

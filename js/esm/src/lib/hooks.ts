@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {useEffect, useRef, useState, type DependencyList} from 'react';
+import {useEffect, useRef, useState, type DependencyList, type RefObject} from 'react';
 import {getStrings} from '@moodle/lms/core/stringUtils';
 import {ApiError, get, STATUS_NO_RESPONSE} from './api';
 import {displayError, errorMessage} from './moodle';
@@ -169,32 +169,47 @@ export function useCollection<T>(component: string, path: string, deps: Dependen
     return {items: collection.items, page, pageSize, totalPages, setPage};
 }
 
+// Number of attempts to reload a page whose countdown ended while the server still accepts answers.
+const MAX_EXPIRY_ATTEMPTS = 5;
+
 /**
  * Get the remaining seconds of a countdown, updated every quarter second.
  *
  * @param closesAt End of the countdown as ISO 8601 date and time, null without countdown.
  * @param offset Milliseconds the clock of the server is ahead of the local clock.
- * @param onExpired Called once when the countdown reaches zero.
+ * @param open Whether the server still accepted answers when the page was loaded.
+ * @param onExpired Called when the countdown reaches zero, again every second as long as the submission stays open: a
+ *     local clock slightly ahead of the server reaches the end before the server does.
  * @returns The remaining seconds, null without countdown.
  */
-export function useCountdown(closesAt: string | null, offset: number, onExpired: () => void): number | null {
+export function useCountdown(closesAt: string | null, offset: number, open: boolean, onExpired: () => void): number | null {
     const end = closesAt === null ? null : Date.parse(closesAt);
     const remainingAt = (): number | null =>
         (end === null ? null : Math.max(0, Math.ceil((end - Date.now() - offset) / 1000)));
     const [remaining, setRemaining] = useState<number | null>(remainingAt);
     const expired = useRef(onExpired);
     expired.current = onExpired;
+    const stillOpen = useRef(open);
+    stillOpen.current = open;
 
     useEffect(() => {
         setRemaining(remainingAt());
         if (end === null) {
             return undefined;
         }
+        let attempts = 0;
+        let nextAttempt = 0;
         const timer = window.setInterval(() => {
             const value = remainingAt();
             setRemaining(value);
-            if (value === 0) {
+            if (value !== 0) {
+                return;
+            }
+            if (attempts > 0 && (!stillOpen.current || attempts >= MAX_EXPIRY_ATTEMPTS)) {
                 window.clearInterval(timer);
+            } else if (Date.now() >= nextAttempt) {
+                attempts++;
+                nextAttempt = Date.now() + 1000;
                 expired.current();
             }
         }, 250);
@@ -202,6 +217,27 @@ export function useCountdown(closesAt: string | null, offset: number, onExpired:
     }, [end, offset]);
 
     return remaining;
+}
+
+/**
+ * Move the focus to another element when a form that had the focus disappears, e.g. after the last allowed answer.
+ *
+ * @param shown Whether the form is shown.
+ * @returns Reference of the element that gets the focus.
+ */
+export function useFocusFallback<T extends HTMLElement>(shown: boolean): RefObject<T | null> {
+    const target = useRef<T>(null);
+    const before = useRef(shown);
+
+    useEffect(() => {
+        // Browsers move the focus of a removed element to the body.
+        if (before.current && !shown && document.activeElement === document.body) {
+            target.current?.focus({preventScroll: true});
+        }
+        before.current = shown;
+    }, [shown]);
+
+    return target;
 }
 
 /** State of a submission of the current user, see {@link useSubmission}. */

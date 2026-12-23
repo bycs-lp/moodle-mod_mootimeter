@@ -204,7 +204,7 @@ class pages {
         $access = access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
         $scale = new scale();
 
-        $items = (array) (api_util::get_body($request)['items'] ?? []);
+        $items = api_util::get_required_list($request, 'items');
         api_util::change_page($request, $mootimeterpage, fn() => $scale->replace_statements($mootimeterpage, $items));
 
         // The entity tag is read before the payload, so it is never newer than the exported data.

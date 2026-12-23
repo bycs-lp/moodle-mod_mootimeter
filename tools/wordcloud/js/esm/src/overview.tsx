@@ -28,7 +28,7 @@ import {Loading, OverviewTable, TransparentButton} from '@moodle/lms/mod_mootime
 import {useCollection, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
-import {COMPONENT, type Answer} from './types';
+import {COMPONENT, MAX_LENGTH, type Answer} from './types';
 
 type AnswerEditorProps = {
     pageid: number;
@@ -78,6 +78,7 @@ function AnswerEditor({pageid, row, onChanged}: AnswerEditorProps): React.JSX.El
     return (
         <form onSubmit={save} className="d-flex">
             <input type="text" className="form-control form-control-sm me-1" aria-label={s.edit} value={text}
+                maxLength={MAX_LENGTH}
                 autoFocus onChange={(e) => setText(e.target.value)} />
             <button type="submit" className="btn btn-primary btn-sm me-1">{s.save}</button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>{s.cancel}</button>

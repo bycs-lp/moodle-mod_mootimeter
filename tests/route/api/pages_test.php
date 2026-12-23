@@ -286,7 +286,33 @@ final class pages_test extends route_testcase {
         $this->assert_problem($this->api('DELETE', '/pages/' . $page->id . '/answers'), 403, 'nopermissions');
 
         $this->setUser($this->teacher);
-        $this->assert_valid_response($this->api('DELETE', '/pages/' . $page->id . '/answers'), 204);
+        $etag = fn(): string => $this->api('GET', '/pages/' . $page->id)->getHeaderLine('ETag');
+        $before = $etag();
+        $response = $this->api('DELETE', '/pages/' . $page->id . '/answers', null, true, ['If-Match' => $before]);
+        $this->assert_valid_response($response, 204);
+        // The teacher can save the next setting without reloading the page.
+        $this->assertSame($etag(), $response->getHeaderLine('ETag'));
+
+        // After a change of somebody else the page has to be reloaded first.
+        $response = $this->api('DELETE', '/pages/' . $page->id . '/answers', null, true, ['If-Match' => $before]);
+        $this->assert_valid_response($response, 204);
+        $this->assertSame('', $response->getHeaderLine('ETag'));
         $this->assertFalse((new helper())->has_answers($page));
+    }
+
+    /**
+     * A question longer than the column is rejected with the name of the field.
+     */
+    public function test_update_page_question_too_long(): void {
+        $page = $this->create_page('wordcloud', true, 'Before');
+        $this->setUser($this->teacher);
+
+        $path = '/pages/' . $page->id;
+        $response = $this->api('PATCH', $path, ['question' => str_repeat('ä', helper::QUESTION_MAX_LENGTH + 1)]);
+        $this->assert_problem($response, 422, 'maximumchars');
+        $this->assertSame('Before', helper::get_tool_config($page, 'question'));
+
+        $response = $this->api('PATCH', $path, ['question' => str_repeat('ä', helper::QUESTION_MAX_LENGTH)]);
+        $this->assertSame(200, $response->getStatusCode());
     }
 }

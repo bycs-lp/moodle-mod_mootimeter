@@ -25,11 +25,20 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {post} from '@moodle/lms/mod_mootimeter/lib/api';
 import {
-    Choice, FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton,
+    AnonymityHint, Choice, FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton,
 } from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {componentOf, type QuizData} from './types';
+
+/**
+ * Whether two selections contain the same options.
+ *
+ * @param {number[]} a
+ * @param {number[]} b
+ * @returns {boolean}
+ */
+const sameSelection = (a: number[], b: number[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 
 /**
  * Lets participants select and submit answer options.
@@ -50,13 +59,20 @@ export default function Content({page, isModerator, settingsVersion, refresh}: T
     const [selected, setSelected] = useState<number[]>([]);
     const [stored, setStored] = useState(false);
     const submission = useSubmission(page.submissionOpen, page.closesAt);
-    const initialised = useRef(false);
+    // The stored selection the current one is based on, null until it is loaded.
+    const base = useRef<number[] | null>(null);
 
-    // Take over the stored selection once, later reloads must not discard what the user is selecting.
+    // Follow the stored selection, e.g. after the teacher deleted the answers, but keep what the user is selecting.
     useEffect(() => {
-        if (data && !initialised.current) {
-            setSelected(data.selectedOptionIds);
-            initialised.current = true;
+        if (!data) {
+            return;
+        }
+        const before = base.current;
+        const latest = data.selectedOptionIds;
+        base.current = latest;
+        setSelected((current) => (before === null || sameSelection(current, before) ? latest : current));
+        if (before !== null && !sameSelection(before, latest) && !latest.length) {
+            setStored(false);
         }
     }, [data]);
 
@@ -122,6 +138,7 @@ export default function Content({page, isModerator, settingsVersion, refresh}: T
                 <div className="mootimeter-colcontent-preview-send">
                     <SubmitButton label={s.submit_answer} busy={submission.busy} onClick={submit} />
                     <small>{context}</small>
+                    <AnonymityHint page={page} isModerator={isModerator} />
                 </div>
             )}
         </div>

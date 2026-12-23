@@ -76,6 +76,12 @@ class ranking extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
+    public function get_state_settings(bool $withanswers): array {
+        // Without the suggestions of the participants a page starts collecting them again.
+        return $withanswers ? [] : ['phase'];
+    }
+
+    #[\Override]
     public function delete_page_tool(\stdClass $page): void {
         global $DB;
         $DB->delete_records('mootimetertool_ranking_answers', ['pageid' => $page->id]);
@@ -87,7 +93,7 @@ class ranking extends \mod_mootimeter\toolhelper {
         $status = parent::reset_userdata($data);
         // The suggestions of the participants are user data as well, the pages start collecting again.
         foreach ($this->get_pages_in_course((int) $data->courseid) as $page) {
-            $this->delete_suggestions($page);
+            self::with_lock(self::page_lock_key((int) $page->id), fn() => $this->delete_suggestions($page));
         }
         return $status;
     }
@@ -100,11 +106,13 @@ class ranking extends \mod_mootimeter\toolhelper {
     public function delete_suggestions(\stdClass $page): void {
         global $DB;
 
-        $DB->delete_records('mootimetertool_ranking_items', ['pageid' => $page->id, 'suggested' => 1]);
-        if ($this->get_source($page) === self::SOURCE_PARTICIPANTS) {
-            $this->set_tool_config($page, 'phase', self::PHASE_COLLECT);
-        }
-        $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+        $this->transaction(function () use ($DB, $page): void {
+            $DB->delete_records('mootimetertool_ranking_items', ['pageid' => $page->id, 'suggested' => 1]);
+            if ($this->get_source($page) === self::SOURCE_PARTICIPANTS) {
+                $this->set_tool_config($page, 'phase', self::PHASE_COLLECT);
+            }
+            $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+        });
     }
 
     /**
@@ -490,9 +498,13 @@ class ranking extends \mod_mootimeter\toolhelper {
     public function update_item(\stdClass $page, \stdClass $item, string $text): \stdClass {
         global $DB;
 
+        $text = $this->clean_text($text, 'text');
+        if ($text === (string) $item->text) {
+            return $item;
+        }
         $DB->update_record('mootimetertool_ranking_items', (object) [
             'id' => $item->id,
-            'text' => $this->clean_text($text, 'text'),
+            'text' => $text,
             'timemodified' => self::now(),
         ]);
         $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
@@ -838,10 +850,25 @@ class ranking extends \mod_mootimeter\toolhelper {
         global $USER;
         return [
             'id' => $this->export_item_id($access, (int) $item->id),
-            'text' => (string) $item->text,
+            // Moderators edit the stored text, participants get it filtered without markup, e.g. for labels.
+            'text' => $access->ismoderator
+                ? (string) $item->text
+                : self::format_text_plain((string) $item->text, $access->context),
+            'textHtml' => format_string((string) $item->text, true, ['context' => $access->context]),
             'suggested' => !empty($item->suggested),
             'isOwn' => !empty($item->suggested) && (int) $item->usermodified === (int) $USER->id,
         ];
+    }
+
+    /**
+     * Apply the filters to the text of a statement, for labels and downloads.
+     *
+     * @param string $text
+     * @param context_module $context
+     * @return string plain text, not escaped
+     */
+    protected static function format_text_plain(string $text, context_module $context): string {
+        return format_string($text, true, ['context' => $context, 'escape' => false]);
     }
 
     /**
@@ -1069,7 +1096,11 @@ class ranking extends \mod_mootimeter\toolhelper {
             ? $this->calculate_results($page, $access)
             : ['items' => [], 'responses' => 0, 'fullyCorrect' => null];
         $results['items'] = array_map(
-            fn(array $item): array => ['id' => $this->export_item_id($access, $item['id'])] + $item,
+            fn(array $item): array => [
+                'id' => $this->export_item_id($access, $item['id']),
+                'text' => self::format_text_plain($item['text'], $access->context),
+                'textHtml' => format_string($item['text'], true, ['context' => $access->context]),
+            ] + $item,
             $results['items']
         );
         return ['available' => $available, 'useCorrectOrder' => $this->uses_correct_order($page)] + $results;
@@ -1081,6 +1112,7 @@ class ranking extends \mod_mootimeter\toolhelper {
         $votes = $this->get_method($page) === self::METHOD_VOTES;
         $summary = [];
         foreach ($results['items'] as $place => $item) {
+            $item['text'] = self::format_text_plain($item['text'], $context);
             $summary[] = $votes
                 ? [$place + 1, $item['text'], $item['score'], $item['up'], $item['down']]
                 : [$place + 1, $item['text'], $item['averagePosition'] ?? '', $item['correctPosition'] ?? ''];
@@ -1099,11 +1131,12 @@ class ranking extends \mod_mootimeter\toolhelper {
         }
         $names = $this->get_participant_names($page, array_column($responses, 'userid'));
         $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');
+        $texts = array_map(fn(\stdClass $item): string => self::format_text_plain((string) $item->text, $context), $items);
         $rankings = [];
         foreach ($responses as $response) {
             $describe = $votes
-                ? fn(int $id): string => ($response['values'][$id] > 0 ? '+ ' : '- ') . $items[$id]->text
-                : fn(int $id): string => $items[$id]->text;
+                ? fn(int $id): string => ($response['values'][$id] > 0 ? '+ ' : '- ') . $texts[$id]
+                : fn(int $id): string => $texts[$id];
             $rankings[] = [
                 $names[$response['userid']],
                 implode($votes ? ', ' : ' > ', array_map($describe, $response['itemids'])),

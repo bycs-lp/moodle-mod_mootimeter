@@ -251,6 +251,6 @@ class responses {
             (new scale())->delete_response($mootimeterpage, $answer);
         }, false);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

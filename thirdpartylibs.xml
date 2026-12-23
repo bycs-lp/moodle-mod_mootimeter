@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<libraries>
+  <library>
+    <location>fonts/atkinson-hyperlegible-v11-latin-regular.woff2</location>
+    <name>Atkinson Hyperlegible</name>
+    <description>Font used by the activity, shipped with the plugin</description>
+    <license>OFL</license>
+    <licenseversion>1.1</licenseversion>
+    <repository>https://github.com/googlefonts/atkinson-hyperlegible</repository>
+    <copyrights>
+      <copyright>2020 Braille Institute of America, Inc.</copyright>
+    </copyrights>
+  </library>
+  <library>
+    <location>fonts/lexend-v18-latin-regular.woff2</location>
+    <name>Lexend</name>
+    <description>Font used by the activity, shipped with the plugin</description>
+    <license>OFL</license>
+    <licenseversion>1.1</licenseversion>
+    <repository>https://github.com/googlefonts/lexend</repository>
+    <copyrights>
+      <copyright>2018 The Lexend Project Authors</copyright>
+    </copyrights>
+  </library>
+</libraries>

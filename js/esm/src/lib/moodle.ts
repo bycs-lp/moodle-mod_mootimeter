@@ -167,12 +167,15 @@ export const EDIT_MODE_SET_EVENT = 'core/edit_switch/editModeSet';
  * Switch the edit mode of Moodle on, like the user does with the edit mode switch of the navigation.
  *
  * The switch of core changes the edit mode of the session and dispatches {@link EDIT_MODE_SET_EVENT}, the app
- * handles it without reloading the page.
+ * handles it without reloading the page. Only to be called while the app is not in the edit mode.
  */
 export function enableEditMode(): void {
     const editswitch = document.querySelector<HTMLInputElement>('input[name="setmode"][data-context]');
-    if (editswitch && !editswitch.checked) {
-        editswitch.click();
+    if (editswitch?.checked) {
+        // Switched before core listened to it, so the edit mode of the session has not been changed.
+        editswitch.dispatchEvent(new Event('change', {bubbles: true}));
+    } else {
+        editswitch?.click();
     }
 }
 
@@ -242,3 +245,12 @@ export async function showReactModal<P extends object>(
     const unmount = mountReactApp(container, component, {...props, close: () => modal.hide()});
     modal.getRoot().on(ModalEvents.hidden, unmount);
 }
+
+/**
+ * Get the text of HTML formatted by the server, e.g. for labels.
+ *
+ * @param html
+ * @returns The text without markup.
+ */
+export const plainText = (html: string): string =>
+    new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';

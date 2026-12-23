@@ -23,17 +23,19 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ApiError, post, remove} from '@moodle/lms/mod_mootimeter/lib/api';
-import {Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
-import {useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {addToast, confirmDelete, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {
+    AnonymityHint, FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton,
+} from '@moodle/lms/mod_mootimeter/lib/components';
+import {useFocusFallback, useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {addToast, confirmDelete, displayError, plainText} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import Manage, {ManageActions} from './manage';
 import {PhaseToggle} from './phase';
 import Sortable from './sortable';
-import {COMPONENT, fill, type Item, type RankingData} from './types';
-import {VoteButtons, VotesLeft} from './votes';
+import {COMPONENT, fill, MAX_LENGTH, type Item, type RankingData} from './types';
+import {isOwnBlocked, VoteButtons, VotesLeft} from './votes';
 
 type PhaseProps = ToolViewProps & {
     data: RankingData;
@@ -65,7 +67,7 @@ const keepOrder = (current: Item[], items: Item[]): Item[] => {
  * @param {PhaseProps} props
  * @returns {React.JSX.Element}
  */
-function Collect({page, data, refresh, busy, send}: PhaseProps): React.JSX.Element {
+function Collect({page, data, isModerator, refresh, busy, send}: PhaseProps): React.JSX.Element {
     const s = useStrings(COMPONENT, ['suggest', 'suggestitem', 'suggestionsleft', 'noitems', 'collecting', 'deleteitem',
         'deleteitem_confirm']);
     const [text, setText] = useState('');
@@ -83,6 +85,7 @@ function Collect({page, data, refresh, busy, send}: PhaseProps): React.JSX.Eleme
         }
     };
     const cansuggest = page.submissionOpen && (data.suggestionsLeft === null || data.suggestionsLeft > 0);
+    const list = useFocusFallback<HTMLUListElement>(cansuggest);
 
     return (
         <>
@@ -92,29 +95,30 @@ function Collect({page, data, refresh, busy, send}: PhaseProps): React.JSX.Eleme
                     <input
                         type="text"
                         className="mootimeter-input mootimeterfullwidth"
-                        maxLength={255}
+                        maxLength={MAX_LENGTH}
                         aria-label={s.suggestitem}
                         placeholder={s.suggestitem}
                         value={text}
                         onChange={(e) => setText(e.target.value)}
                     />
                     <SubmitButton label={s.suggest} busy={busy} disabled={!text.trim()} className="mootimeter-btn" />
+                    <AnonymityHint page={page} isModerator={isModerator} />
                 </form>
             )}
             {data.suggestionsLeft !== null && (
                 <p className="small" aria-live="polite">{fill(s.suggestionsleft, data.suggestionsLeft)}</p>
             )}
             {!data.items.length && <p>{s.noitems}</p>}
-            <ul className="mootimetertool-ranking-list list-unstyled" data-region="suggestions">
+            <ul className="mootimetertool-ranking-list list-unstyled" data-region="suggestions" ref={list} tabIndex={-1}>
                 {data.items.map((item) => (
                     <li key={item.id} className="mootimetertool-ranking-entry">
-                        <span className="mootimetertool-ranking-text">{item.text}</span>
+                        <FormattedHtml html={item.textHtml} className="mootimetertool-ranking-text" />
                         {item.isOwn && page.submissionOpen && (
                             <button
                                 type="button"
                                 className="btn btn-link p-1"
                                 title={s.deleteitem}
-                                aria-label={`${s.deleteitem}: ${item.text}`}
+                                aria-label={`${s.deleteitem}: ${plainText(item.textHtml)}`}
                                 onClick={() => removeItem(item)}
                             >
                                 <i className="icon fa fa-trash" aria-hidden="true"></i>
@@ -133,10 +137,10 @@ function Collect({page, data, refresh, busy, send}: PhaseProps): React.JSX.Eleme
  * @param {PhaseProps} props
  * @returns {React.JSX.Element}
  */
-function Rank({page, data, refresh, busy, send}: PhaseProps): React.JSX.Element {
+function Rank({page, data, isModerator, refresh, busy, send}: PhaseProps): React.JSX.Element {
     const s = useStrings(COMPONENT, ['submit', 'submitted', 'rankinghint', 'ranked', 'noitems']);
     const [order, setOrder] = useState<Item[]>(data.items);
-    const key = JSON.stringify(data.items.map((item) => [item.id, item.text]));
+    const key = JSON.stringify(data.items.map((item) => [item.id, item.textHtml]));
     const ownkey = JSON.stringify(data.ownRanking);
 
     // A changed text of a statement must not discard the order the participant arranged, a stored ranking replaces it.
@@ -161,12 +165,13 @@ function Rank({page, data, refresh, busy, send}: PhaseProps): React.JSX.Element 
             <Sortable<Item>
                 items={order}
                 keyOf={(item) => item.id}
-                labelOf={(item) => item.text}
-                render={(item) => item.text}
+                labelOf={(item) => plainText(item.textHtml)}
+                render={(item) => <FormattedHtml html={item.textHtml} />}
                 onChange={setOrder}
                 disabled={!page.submissionOpen}
             />
             {page.submissionOpen && <SubmitButton label={s.submit} busy={busy} />}
+            <AnonymityHint page={page} isModerator={isModerator} />
         </form>
     );
 }
@@ -178,8 +183,8 @@ function Rank({page, data, refresh, busy, send}: PhaseProps): React.JSX.Element 
  * @returns {React.JSX.Element}
  */
 function Vote(props: PhaseProps): React.JSX.Element {
-    const {data} = props;
-    const s = useStrings(COMPONENT, ['votehint', 'noitems']);
+    const {page, data, isModerator} = props;
+    const s = useStrings(COMPONENT, ['votehint', 'noitems', 'ownitem']);
 
     if (!data.items.length) {
         return <p>{s.noitems}</p>;
@@ -187,11 +192,15 @@ function Vote(props: PhaseProps): React.JSX.Element {
     return (
         <div className="mootimetertool-ranking">
             <p className="small">{s.votehint}</p>
+            <AnonymityHint page={page} isModerator={isModerator} />
             <VotesLeft data={data} />
             <ul className="mootimetertool-ranking-list list-unstyled" data-region="votes">
                 {data.items.map((item) => (
                     <li key={item.id} className="mootimetertool-ranking-entry">
-                        <span className="mootimetertool-ranking-text">{item.text}</span>
+                        <span className="mootimetertool-ranking-text">
+                            <FormattedHtml html={item.textHtml} />
+                            {isOwnBlocked(item, data, isModerator) && <span className="small d-block">{s.ownitem}</span>}
+                        </span>
                         <VoteButtons {...props} item={item} />
                     </li>
                 ))}
@@ -224,9 +233,17 @@ function contentOf(props: PhaseProps): React.JSX.Element {
  */
 export default function Content(props: ToolViewProps): React.JSX.Element {
     const {page, settingsVersion, answersVersion} = props;
-    // With every answer: moderators see the locking, voting participants the live scores. Reloading keeps an unsubmitted
-    // ranking, the pseudo-random order of the statements is stable.
-    const data = useResource<RankingData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
+    // With every answer: moderators see the locking, voting participants the live scores. Other participants do not need
+    // the answers of others. Reloading keeps an unsubmitted ranking, the pseudo-random order of the statements is stable.
+    const live = useRef(true);
+    const loadedAnswers = useRef(answersVersion);
+    if (live.current) {
+        loadedAnswers.current = answersVersion;
+    }
+    const data = useResource<RankingData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, loadedAnswers.current]);
+    if (data) {
+        live.current = props.isModerator || (data.method === 'votes' && data.showScores);
+    }
     const submission = useSubmission(page.submissionOpen, page.closesAt);
 
     if (!data) {

@@ -266,16 +266,17 @@ class answers {
         $access = access::for_tool_page($mootimeterpage, 'wordcloud')->require_moderator();
         $wordcloud = new wordcloud();
 
-        $answer = $wordcloud->update_answer(
+        // Resolved under the lock: the participant may delete the answer meanwhile.
+        $answer = api_util::change_page($request, $mootimeterpage, fn(): \stdClass => $wordcloud->update_answer(
             $mootimeterpage,
             static::get_accessible_answer($access, $request),
             (string) (api_util::get_body($request)['text'] ?? '')
-        );
+        ), false);
 
         return new payload_response(
             payload: $wordcloud->export_answer($mootimeterpage, $answer),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -325,6 +326,6 @@ class answers {
             (new wordcloud())->delete_answer($mootimeterpage, $answer);
         }, false);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

@@ -1,8 +1,8 @@
-import{useEffect as i,useRef as l}from"react";import{requireAsync as u}from"@moodle/lms/core/amd";/**
+import{useEffect as c,useRef as p}from"react";import{requireAsync as d}from"@moodle/lms/core/amd";/**
  * Charts drawn with the Chart.js of Moodle core, updated live without redrawing.
  *
  * @module     mod_mootimeter/lib/chart
  * @copyright  2026 ISB Bayern
  * @author     Dr. Peter Mayer
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */const p=await u("core/chartjs"),d=25,c=e=>{const t={size:d},o=e.options,r=o.plugins??{},n=Object.fromEntries(["x","y",...Object.keys(o.scales??{})].map(s=>{const a=o.scales?.[s]??{};return[s,{...a,ticks:{...a.ticks??{},font:t}}]}));return{...e,options:{...e.options,...e.type==="pie"?{}:{scales:n},plugins:{...r,legend:{...r.legend,labels:{...r.legend?.labels??{},font:t}},tooltip:{...r.tooltip,titleFont:t,bodyFont:t}}}}};function y(e,t){const o=l(null),r=JSON.stringify(t);i(()=>{if(!t||!e.current)return;const n=o.current;if(n&&n.canvas===e.current&&n.config.type===t.type){n.data=t.data,n.options=c(t).options,n.update("none");return}n?.destroy(),o.current=new p(e.current,c(t))},[r]),i(()=>()=>o.current?.destroy(),[])}export{y as useChart};
+ */const C=await d("core/chartjs"),g=25,l=(n,e)=>{const r={size:g},{color:o}=window.getComputedStyle(e),t=n.options,s=t.plugins??{},u=Object.fromEntries(["x","y",...Object.keys(t.scales??{})].map(a=>{const i=t.scales?.[a]??{};return[a,{...i,ticks:{...i.ticks??{},font:r,color:o}}]}));return{...n,options:{...n.options,...n.type==="pie"?{}:{scales:u},plugins:{...s,legend:{...s.legend,labels:{...s.legend?.labels??{},font:r,color:o}},tooltip:{...s.tooltip,titleFont:r,bodyFont:r}}}}};function f(n,e){const r=p(null),o=JSON.stringify(e);c(()=>{if(!e||!n.current)return;const t=r.current;if(t&&t.canvas===n.current&&t.config.type===e.type){t.data=e.data,t.options=l(e,n.current).options,t.update("none");return}t?.destroy(),r.current=new C(n.current,l(e,n.current))},[o]),c(()=>()=>r.current?.destroy(),[])}export{f as useChart};

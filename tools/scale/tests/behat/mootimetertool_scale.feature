@@ -36,7 +36,7 @@ Feature: Rate statements on a scale in a mootimeter
     And I log out
     When I am on the "Mootimeter 1" "mootimeter activity" page logged in as "student1"
     And I should see "not at all"
-    And the "Submit" "button" should be disabled
+    And the "aria-disabled" attribute of "Submit" "button" should contain "true"
     And I click on "//input[@type='range'][@aria-label='Fractions']" "xpath_element"
     And I press the right key
     And I click on "//input[@type='range'][@aria-label='Decimals']" "xpath_element"

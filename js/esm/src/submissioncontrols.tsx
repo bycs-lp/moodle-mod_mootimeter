@@ -57,20 +57,29 @@ export default function SubmissionControls({page, refresh}: SubmissionControlsPr
 
     useEffect(() => setCustom(defaultseconds ? String(defaultseconds) : ''), [defaultseconds]);
     const menu = useRef<HTMLDivElement>(null);
+    const control = useRef<HTMLDivElement>(null);
     const running = page.closesAt !== null;
+
+    // The focused button of the menu disappears, the focus returns to the button that opened it.
+    const close = () => {
+        setOpen(false);
+        control.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    };
 
     useEffect(() => {
         if (!open) {
             return undefined;
         }
         menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
-        const close = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-        document.addEventListener('keydown', close);
-        return () => document.removeEventListener('keydown', close);
+        const listener = (e: KeyboardEvent) => e.key === 'Escape' && close();
+        document.addEventListener('keydown', listener);
+        return () => document.removeEventListener('keydown', listener);
     }, [open]);
 
     const save = (body: Record<string, unknown>) => {
-        setOpen(false);
+        if (open) {
+            close();
+        }
         patch('mod_mootimeter', `/pages/${page.id}`, body).then(refresh).catch(displayError);
     };
 
@@ -90,7 +99,7 @@ export default function SubmissionControls({page, refresh}: SubmissionControlsPr
                 active={!page.submissionOpen}
                 onClick={() => save({submissionOpen: !page.submissionOpen})}
             />
-            <div className="mootimeter-countdown-control">
+            <div className="mootimeter-countdown-control" ref={control}>
                 <IconButton icon="fa-clock-o" title={s.countdown} active={running} onClick={() => setOpen(!open)} />
                 {open && (
                     <div className="mootimeter-countdown-menu" ref={menu} role="group" aria-label={s.countdown}>

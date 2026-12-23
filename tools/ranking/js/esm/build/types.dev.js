@@ -9,6 +9,7 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 const COMPONENT = "mootimetertool_ranking";
+const MAX_LENGTH = 255;
 function move(list, from, to) {
   const moved = [...list];
   const [entry] = moved.splice(from, 1);
@@ -19,6 +20,7 @@ __name(move, "move");
 const fill = /* @__PURE__ */ __name((template, value) => template.replace("{$a}", String(value)), "fill");
 export {
   COMPONENT,
+  MAX_LENGTH,
   fill,
   move
 };

@@ -60,8 +60,10 @@ __name(addToast, "addToast");
 const EDIT_MODE_SET_EVENT = "core/edit_switch/editModeSet";
 function enableEditMode() {
   const editswitch = document.querySelector('input[name="setmode"][data-context]');
-  if (editswitch && !editswitch.checked) {
-    editswitch.click();
+  if (editswitch?.checked) {
+    editswitch.dispatchEvent(new Event("change", { bubbles: true }));
+  } else {
+    editswitch?.click();
   }
 }
 __name(enableEditMode, "enableEditMode");
@@ -92,6 +94,7 @@ async function showReactModal(title, component, props, large = false) {
   modal.getRoot().on(ModalEvents.hidden, unmount);
 }
 __name(showReactModal, "showReactModal");
+const plainText = /* @__PURE__ */ __name((html) => new DOMParser().parseFromString(html, "text/html").body.textContent ?? "", "plainText");
 export {
   EDIT_MODE_SET_EVENT,
   addToast,
@@ -100,6 +103,7 @@ export {
   enableEditMode,
   errorMessage,
   notifyFilterContentUpdated,
+  plainText,
   preloadErrorHandling,
   showModalForm,
   showReactModal

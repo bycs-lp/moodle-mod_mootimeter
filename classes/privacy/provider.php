@@ -122,11 +122,11 @@ class provider implements
 
             $user = $contextlist->get_user();
             $mootimeterdata = helper::get_context_data($context, $user);
-            writer::with_context($context)->export_data([], $mootimeterdata);
 
             $cm = get_coursemodule_from_id('mootimeter', $context->instanceid, 0, false, MUST_EXIST);
             $mootimeterinstance = $DB->get_record('mootimeter', ['id' => $cm->instance], '*', MUST_EXIST);
-            writer::with_context($context)->export_data([], $mootimeterinstance);
+            // One call for both, a second one would replace the general data of the activity, e.g. the completion.
+            writer::with_context($context)->export_data([], (object) ((array) $mootimeterdata + (array) $mootimeterinstance));
 
             static::export_mootimetertool_data($mootimeterinstance, $user, $context, []);
         }

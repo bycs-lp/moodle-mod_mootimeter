@@ -49,6 +49,10 @@ class restore_mootimetertool_ranking_subplugin extends restore_subplugin {
         global $DB, $USER;
 
         $data = (object) $data;
+        if (!empty($data->suggested) && !$this->get_setting_value('userinfo')) {
+            // The suggestions of the participants are user data, the backup may contain them nevertheless.
+            return;
+        }
         $oldid = $data->id;
         $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
         $data->usermodified = $this->get_mappingid('user', $data->usermodified) ?: (empty($data->suggested) ? $USER->id : 0);

@@ -24,7 +24,7 @@
 
 import React from 'react';
 import {act, render, screen} from '@testing-library/react';
-import {useResource} from '../src/lib/hooks';
+import {useCountdown, useResource} from '../src/lib/hooks';
 
 const mockGet = jest.fn();
 jest.mock('../src/lib/api', () => ({
@@ -76,5 +76,42 @@ describe('useResource', () => {
 
         expect(screen.getByText('new')).toBeInTheDocument();
         expect(screen.queryByText('old')).not.toBeInTheDocument();
+    });
+});
+
+/**
+ * Shows the remaining seconds of a countdown.
+ *
+ * @param {{closesAt: string, open: boolean, onExpired: Function}} props
+ * @returns {React.JSX.Element}
+ */
+function Countdown({closesAt, open, onExpired}: {closesAt: string; open: boolean; onExpired: () => void}): React.JSX.Element {
+    return <span>{useCountdown(closesAt, 0, open, onExpired)}</span>;
+}
+
+describe('useCountdown', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('repeats the reload until the server closed the submission', () => {
+        const closesAt = new Date(Date.now() + 1000).toISOString();
+        const onExpired = jest.fn();
+        const {rerender} = render(<Countdown closesAt={closesAt} open={true} onExpired={onExpired} />);
+
+        act(() => jest.advanceTimersByTime(1100));
+        expect(onExpired).toHaveBeenCalledTimes(1);
+        act(() => jest.advanceTimersByTime(1250));
+        expect(onExpired).toHaveBeenCalledTimes(2);
+
+        rerender(<Countdown closesAt={closesAt} open={false} onExpired={onExpired} />);
+        act(() => jest.advanceTimersByTime(10000));
+        expect(onExpired).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up after some attempts', () => {
+        const onExpired = jest.fn();
+        render(<Countdown closesAt={new Date(Date.now()).toISOString()} open={true} onExpired={onExpired} />);
+        act(() => jest.advanceTimersByTime(60000));
+        expect(onExpired).toHaveBeenCalledTimes(5);
     });
 });

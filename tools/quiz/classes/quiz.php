@@ -195,6 +195,11 @@ class quiz extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
+    public function get_state_settings(bool $withanswers): array {
+        return ['showanswercorrection'];
+    }
+
+    #[\Override]
     public function hook_after_new_page_created(\stdClass $page): void {
         $this->create_option($page, '', false);
         $this->create_option($page, '', false);
@@ -304,6 +309,7 @@ class quiz extends \mod_mootimeter\toolhelper {
     public function update_option(\stdClass $page, \stdClass $option, ?string $text, ?bool $iscorrect): \stdClass {
         global $DB;
 
+        $before = [(string) $option->optiontext, (int) ($option->optioniscorrect ?? 0)];
         if ($text !== null) {
             $option->optiontext = trim(param::TEXT->clean($text));
         }
@@ -311,6 +317,9 @@ class quiz extends \mod_mootimeter\toolhelper {
         if ($iscorrect !== null && $this->supports_correct_options()) {
             $correctchanged = (int) $option->optioniscorrect !== (int) $iscorrect;
             $option->optioniscorrect = (int) $iscorrect;
+        }
+        if ($before === [(string) $option->optiontext, (int) ($option->optioniscorrect ?? 0)]) {
+            return $option;
         }
         $option->timemodified = self::now();
         $DB->update_record($this->get_answer_option_table(), $option);
@@ -516,6 +525,7 @@ class quiz extends \mod_mootimeter\toolhelper {
         return self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $response, $optionids): array {
             $optionids = $this->validate_selection($page, $optionids);
             $this->write_response($page, $response['userid'], $optionids);
+            $this->notify_answers_changed($page, (int) $response['userid']);
             return $this->get_response_of_user($page, $response['userid']);
         });
     }

@@ -60,8 +60,12 @@ final class provider_test extends provider_testcase {
         $generator = $this->getDataGenerator();
         /** @var \mod_mootimeter_generator $mtmgenerator */
         $mtmgenerator = $generator->get_plugin_generator('mod_mootimeter');
-        $course = $generator->create_course();
-        $mootimeter = $generator->create_module('mootimeter', ['course' => $course->id, 'name' => self::INSTANCE_NAME]);
+        $course = $generator->create_course(['enablecompletion' => 1]);
+        $mootimeter = $generator->create_module('mootimeter', [
+            'course' => $course->id,
+            'name' => self::INSTANCE_NAME,
+            'completion' => COMPLETION_TRACKING_MANUAL,
+        ]);
         $this->context = context_module::instance($mootimeter->cmid);
 
         $this->setAdminUser();
@@ -159,6 +163,7 @@ final class provider_test extends provider_testcase {
 
         $writer = writer::with_context($this->context);
         $this->assertEquals(self::INSTANCE_NAME, $writer->get_data()->name);
+        $this->assertObjectHasProperty('completion', $writer->get_data());
 
         foreach (['quiz', 'poll'] as $tool) {
             $pagepath = get_string('privacy:pagepath', 'mod_mootimeter', $this->pages[$tool]->id);
@@ -172,8 +177,33 @@ final class provider_test extends provider_testcase {
 
         $pagepath = get_string('privacy:pagepath', 'mod_mootimeter', $this->pages['wordcloud']->id);
         $answerspath = get_string('privacy:answerspath', 'mootimetertool_wordcloud');
-        $this->assertEquals('Answer 1', $writer->get_data([$pagepath, $answerspath . '_1'])->scalar);
-        $this->assertEquals('Answer 2', $writer->get_data([$pagepath, $answerspath . '_2'])->scalar);
+        $this->assertEquals('Answer 1', $writer->get_data([$pagepath, $answerspath . '_1'])->answer);
+        $this->assertEquals('Answer 2', $writer->get_data([$pagepath, $answerspath . '_2'])->answer);
+    }
+
+    /**
+     * Answers with the same text and answers to a deleted option are exported, too, with their time.
+     */
+    public function test_export_user_data_with_repeated_and_orphaned_answers(): void {
+        global $DB;
+        $student = $this->users['student1'];
+        $this->answer_all_pages($student);
+        $time = \core\di::get(\core\clock::class)->time();
+        $record = ['pageid' => $this->pages['wordcloud']->id, 'usermodified' => $student->id, 'answer' => 'Answer 1'];
+        $DB->insert_record('mootimetertool_wordcloud_answers', (object) ($record + ['timecreated' => $time]));
+        $DB->delete_records('mootimetertool_poll_options', ['id' => $this->options['poll'][0]->id]);
+        \cache_helper::purge_all();
+
+        provider::export_user_data(new approved_contextlist($student, 'mod_mootimeter', [$this->context->id]));
+
+        $writer = writer::with_context($this->context);
+        $export = fn(string $tool, int $number) => $writer->get_data([
+            get_string('privacy:pagepath', 'mod_mootimeter', $this->pages[$tool]->id),
+            get_string('privacy:answerspath', "mootimetertool_$tool") . '_' . $number,
+        ]);
+        $this->assertSame('Answer 1', $export('wordcloud', 3)->answer);
+        $this->assertSame(\core_privacy\local\request\transform::datetime($time), $export('wordcloud', 3)->timecreated);
+        $this->assertSame('', $export('poll', 1)->answer);
     }
 
     /**
@@ -195,7 +225,7 @@ final class provider_test extends provider_testcase {
             get_string('privacy:pagepath', 'mod_mootimeter', $page->id),
             get_string('privacy:answerspath', 'mootimetertool_wordcloud') . '_1',
         ];
-        $this->assertEquals('Hidden answer', writer::with_context($this->context)->get_data($path)->scalar);
+        $this->assertEquals('Hidden answer', writer::with_context($this->context)->get_data($path)->answer);
     }
 
     /**

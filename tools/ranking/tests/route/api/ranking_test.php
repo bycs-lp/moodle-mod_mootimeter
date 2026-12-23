@@ -270,4 +270,39 @@ final class ranking_test extends route_testcase {
     public function test_routes_are_scoped(): void {
         $this->assert_routes_are_scoped([pages::class, items::class, responses::class]);
     }
+
+    /**
+     * A request without the list of the statements must not delete them, an empty list does.
+     */
+    public function test_replace_items_without_list(): void {
+        $this->setUser($this->teacher);
+        $path = $this->path . '/items';
+        $this->api('PUT', $path, ['items' => [['text' => 'First'], ['text' => 'Second']]]);
+        foreach ([['other' => 1], [], ['items' => null], ['items' => 'x']] as $body) {
+            $this->assertContains($this->api('PUT', $path, $body)->getStatusCode(), [400, 422]);
+        }
+        $this->assertCount(2, (new ranking())->get_items($this->page));
+        $this->assertSame([], $this->payload($this->api('PUT', $path, ['items' => []]))['items']);
+    }
+
+    /**
+     * The filters are applied to the statements, only moderators get the stored text to edit it.
+     */
+    public function test_statements_are_filtered(): void {
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        \filter_manager::reset_caches();
+        $text = '<span lang="en" class="multilang">Water & air</span><span lang="de" class="multilang">Wasser</span>';
+        (new ranking())->replace_items($this->page, [['text' => $text]]);
+
+        $this->setUser($this->student);
+        $item = $this->payload($this->api('GET', $this->path))['items'][0];
+        $this->assertSame(['Water & air', 'Water &amp; air'], [$item['text'], $item['textHtml']]);
+
+        $this->setUser($this->teacher);
+        $item = $this->payload($this->api('GET', $this->path))['items'][0];
+        $this->assertSame(['Water &amp; air'], [$item['textHtml']]);
+        $result = $this->payload($this->api('GET', $this->path . '/results'))['items'][0];
+        $this->assertSame(['Water & air', 'Water &amp; air'], [$result['text'], $result['textHtml']]);
+    }
 }

@@ -214,7 +214,7 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         $DB->update_record(self::ANSWER_TABLE, $answer);
 
         $this->clear_caches($page->id);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
+        $this->notify_answers_changed($page, (int) $answer->usermodified);
         return $answer;
     }
 

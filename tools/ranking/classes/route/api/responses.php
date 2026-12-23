@@ -284,6 +284,6 @@ class responses {
             $ranking->delete_response($mootimeterpage, $stored);
         }, false);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

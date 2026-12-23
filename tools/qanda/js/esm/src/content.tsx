@@ -24,8 +24,10 @@
 
 import React, {useEffect, useState} from 'react';
 import {ApiError, post, put} from '@moodle/lms/mod_mootimeter/lib/api';
-import {Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
-import {useCollection, useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {AnonymityHint, Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
+import {
+    useCollection, useFocusFallback, useResource, useStrings, useSubmission,
+} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import QuestionCard, {AnsweredSeparator, startsAnswered} from './card';
@@ -125,14 +127,16 @@ function QuestionList({page, isModerator, answersVersion, refresh, data, order, 
  * @returns {React.JSX.Element}
  */
 export default function Content(props: ToolViewProps): React.JSX.Element {
-    const {page, settingsVersion, answersVersion, refresh} = props;
+    const {page, isModerator, settingsVersion, answersVersion, refresh} = props;
     const s = useStrings(COMPONENT, [
-        'ask', 'askquestion', 'charactersleft', 'order', 'order_top', 'order_new', 'votesleft', 'questionsleft',
+        'ask', 'askquestion', 'charactersleft', 'order', 'order_top', 'order_new', 'votesleft', 'questionsleft', 'namevisible',
     ]);
     const data = useResource<QandaData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
     const [text, setText] = useState('');
     const submission = useSubmission(page.submissionOpen, page.closesAt);
     const [order, setOrder] = useState<Order>('top');
+    const canask = page.submissionOpen && data !== null && (data.questionsLeft === null || data.questionsLeft > 0);
+    const toolbar = useFocusFallback<HTMLDivElement>(canask);
 
     if (!data) {
         return <Loading />;
@@ -146,7 +150,6 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
         }
     };
     const fill = (template: string, value: number) => template.replace('{$a}', String(value));
-    const canask = page.submissionOpen && (data.questionsLeft === null || data.questionsLeft > 0);
 
     return (
         <div className="mootimeter-colcontent-preview mootimeter-width-m mootimetertool-qanda">
@@ -175,10 +178,11 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
                         </span>
                         <SubmitButton label={s.ask} busy={submission.busy} disabled={!text.trim()} className="mootimeter-btn" />
                     </div>
+                    <AnonymityHint page={page} isModerator={isModerator} named={s.namevisible} />
                 </form>
             )}
 
-            <div className="mootimetertool-qanda-toolbar">
+            <div className="mootimetertool-qanda-toolbar" ref={toolbar} tabIndex={-1}>
                 {/* The order by time could reveal who asked in the anonymous mode. */}
                 {!page.anonymousMode && (
                     <div className="btn-group btn-group-sm" role="group" aria-label={s.order}>

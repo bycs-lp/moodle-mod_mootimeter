@@ -12,6 +12,7 @@ import { jsxDEV } from "react/jsx-dev-runtime";
 import { useEffect, useRef, useState } from "react";
 import { post } from "@moodle/lms/mod_mootimeter/lib/api";
 import {
+  AnonymityHint,
   Choice,
   FormattedHtml,
   Loading,
@@ -21,6 +22,7 @@ import {
 } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useResource, useStrings, useSubmission } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { componentOf } from "./types";
+const sameSelection = /* @__PURE__ */ __name((a, b) => a.length === b.length && a.every((id) => b.includes(id)), "sameSelection");
 function Content({ page, isModerator, settingsVersion, refresh }) {
   const s = useStrings("mootimetertool_quiz", [
     "submit_answer",
@@ -34,17 +36,23 @@ function Content({ page, isModerator, settingsVersion, refresh }) {
   const [selected, setSelected] = useState([]);
   const [stored, setStored] = useState(false);
   const submission = useSubmission(page.submissionOpen, page.closesAt);
-  const initialised = useRef(false);
+  const base = useRef(null);
   useEffect(() => {
-    if (data && !initialised.current) {
-      setSelected(data.selectedOptionIds);
-      initialised.current = true;
+    if (!data) {
+      return;
+    }
+    const before = base.current;
+    const latest = data.selectedOptionIds;
+    base.current = latest;
+    setSelected((current) => before === null || sameSelection(current, before) ? latest : current);
+    if (before !== null && !sameSelection(before, latest) && !latest.length) {
+      setStored(false);
     }
   }, [data]);
   if (!data) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-      lineNumber: 64,
+      lineNumber: 80,
       columnNumber: 16
     }, this);
   }
@@ -76,17 +84,17 @@ function Content({ page, isModerator, settingsVersion, refresh }) {
     /* @__PURE__ */ jsxDEV(QuestionHeader, { page, children: [
       stored && /* @__PURE__ */ jsxDEV(Notification, { type: "success", icon: "fa-check", text: m.notification_success_store_answer }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-        lineNumber: 97,
+        lineNumber: 113,
         columnNumber: 28
       }, this),
       submission.problem && /* @__PURE__ */ jsxDEV(Notification, { type: "warning", icon: "fa-exclamation", text: submission.problem }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-        lineNumber: 98,
+        lineNumber: 114,
         columnNumber: 40
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-      lineNumber: 96,
+      lineNumber: 112,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-colcontent-preview-options filter_mathjaxloader_equation", children: data.options.map((option) => /* @__PURE__ */ jsxDEV(
@@ -99,7 +107,7 @@ function Content({ page, isModerator, settingsVersion, refresh }) {
         wrapperclass: (data.correctionShown ? "mootimeter-highlighter" : "") + (data.correctionShown && option.isCorrect ? " mootimeter-success" : ""),
         label: option.textHtml || !isModerator ? /* @__PURE__ */ jsxDEV(FormattedHtml, { html: option.textHtml }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-          lineNumber: 114,
+          lineNumber: 130,
           columnNumber: 31
         }, this) : s.enter_answeroption,
         onChange: (checked) => toggle(option.id, checked)
@@ -108,34 +116,39 @@ function Content({ page, isModerator, settingsVersion, refresh }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-        lineNumber: 103,
+        lineNumber: 119,
         columnNumber: 21
       },
       this
     )) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-      lineNumber: 101,
+      lineNumber: 117,
       columnNumber: 13
     }, this),
     page.submissionOpen && /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-colcontent-preview-send", children: [
       /* @__PURE__ */ jsxDEV(SubmitButton, { label: s.submit_answer, busy: submission.busy, onClick: submit }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-        lineNumber: 123,
+        lineNumber: 139,
         columnNumber: 21
       }, this),
       /* @__PURE__ */ jsxDEV("small", { children: context }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-        lineNumber: 124,
+        lineNumber: 140,
+        columnNumber: 21
+      }, this),
+      /* @__PURE__ */ jsxDEV(AnonymityHint, { page, isModerator }, void 0, false, {
+        fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
+        lineNumber: 141,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-      lineNumber: 122,
+      lineNumber: 138,
       columnNumber: 17
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/content.tsx",
-    lineNumber: 95,
+    lineNumber: 111,
     columnNumber: 9
   }, this);
 }

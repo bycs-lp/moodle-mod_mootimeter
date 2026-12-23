@@ -122,8 +122,8 @@ type SubmitButtonProps = {
 };
 
 /**
- * Submit button that is disabled and shows a spinner while the submission is sent, so slow networks do not lead to
- * repeated submissions.
+ * Submit button that does nothing but showing a spinner while the submission is sent, so slow networks do not lead to
+ * repeated submissions. It stays focusable, a disabled button would lose the focus of the keyboard.
  *
  * @param {SubmitButtonProps} props
  * @returns {React.JSX.Element}
@@ -131,17 +131,49 @@ type SubmitButtonProps = {
 export function SubmitButton(
     {label, busy, disabled = false, className = 'mootimeter-btn mootimeter-btn-full', onClick}: SubmitButtonProps
 ): React.JSX.Element {
+    const blocked = busy || disabled;
     return (
         <button
             type={onClick ? 'button' : 'submit'}
             className={className}
-            disabled={busy || disabled}
+            aria-disabled={blocked}
             aria-busy={busy}
-            onClick={onClick}
+            onClick={(e) => {
+                if (blocked) {
+                    e.preventDefault();
+                } else {
+                    onClick?.();
+                }
+            }}
         >
             {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>}
             {label}
         </button>
+    );
+}
+
+type AnonymityHintProps = {
+    page: PageInfo;
+    isModerator: boolean;
+    // Shown unless the page is anonymous.
+    named?: string;
+};
+
+/**
+ * Tells participants next to the submission who will know that the answer is theirs.
+ *
+ * @param {AnonymityHintProps} props
+ * @returns {React.JSX.Element|null}
+ */
+export function AnonymityHint({page, isModerator, named}: AnonymityHintProps): React.JSX.Element | null {
+    const s = useStrings('mod_mootimeter', ['anonymityhint_anonymous', 'anonymityhint_named']);
+    if (isModerator || !page.submissionOpen) {
+        return null;
+    }
+    return (
+        <small className="d-block" data-region="anonymityhint">
+            {page.anonymousMode ? s.anonymityhint_anonymous : named ?? s.anonymityhint_named}
+        </small>
     );
 }
 
@@ -334,6 +366,7 @@ type TextSettingProps = {
     value: string;
     placeholder?: string;
     label: string;
+    maxLength?: number;
     // Entity tag of the data the value belongs to, passed to onSave as it was when the editing started.
     etag?: string;
     onSave: (value: string, etag?: string) => Promise<unknown>;
@@ -348,7 +381,7 @@ type TextSettingProps = {
  * @param {TextSettingProps} props
  * @returns {React.JSX.Element}
  */
-export function TextSetting({value, placeholder, label, etag, onSave}: TextSettingProps): React.JSX.Element {
+export function TextSetting({value, placeholder, label, maxLength, etag, onSave}: TextSettingProps): React.JSX.Element {
     const [current, setCurrent] = useState(value);
     const focused = useRef(false);
     const draftEtag = useRef(etag);
@@ -373,6 +406,7 @@ export function TextSetting({value, placeholder, label, etag, onSave}: TextSetti
             className="mootimeter-input mootimeterfullwidth mootimeter_settings_selector"
             aria-label={label}
             placeholder={placeholder}
+            maxLength={maxLength}
             value={current}
             data-mootimeter-editing
             onFocus={() => {
@@ -390,27 +424,73 @@ type NumberSettingProps = SettingProps<number> & {
     value: number;
     label: string;
     min?: number;
+    max?: number;
+    step?: number;
 };
 
+// The buttons of a number input save once the user stopped clicking.
+const NUMBER_SAVE_DELAY = 800;
+
 /**
- * Number input with up and down buttons that saves a setting.
+ * Number input with up and down buttons that saves a setting. A rejected value is replaced by the stored one.
  *
  * @param {NumberSettingProps} props
  * @returns {React.JSX.Element}
  */
-export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProps): React.JSX.Element {
+export function NumberSetting(
+    {value, label, min = 0, max = Number.MAX_SAFE_INTEGER, step = 1, onSave}: NumberSettingProps
+): React.JSX.Element {
     const [current, setCurrent] = useState(String(value));
+    const timer = useRef<number | undefined>(undefined);
+    // The value set with the buttons that is not saved yet.
+    const pending = useRef<number | null>(null);
+    // The value sent last, the stored value follows once the page has been reloaded.
+    const sent = useRef(value);
 
-    useEffect(() => setCurrent(String(value)), [value]);
+    useEffect(() => {
+        sent.current = value;
+        if (pending.current === null) {
+            setCurrent(String(value));
+        }
+    }, [value]);
+
+    const limit = (newvalue: number) => Math.min(max, Math.max(min, Number.isFinite(newvalue) ? Math.trunc(newvalue) : min));
+
+    const forgetPending = () => {
+        window.clearTimeout(timer.current);
+        pending.current = null;
+    };
 
     const store = (newvalue: number) => {
-        const cleaned = Math.max(min, Number.isFinite(newvalue) ? Math.trunc(newvalue) : min);
+        forgetPending();
+        const cleaned = limit(newvalue);
         setCurrent(String(cleaned));
-        if (cleaned === value) {
+        if (cleaned === sent.current) {
             return;
         }
-        onSave(cleaned).catch(displayError);
+        sent.current = cleaned;
+        onSave(cleaned).catch((error) => {
+            sent.current = value;
+            setCurrent(String(value));
+            displayError(error);
+        });
     };
+    const latestStore = useRef(store);
+    latestStore.current = store;
+
+    const change = (difference: number) => {
+        const changed = limit(Number(current) + difference);
+        setCurrent(String(changed));
+        pending.current = changed;
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => latestStore.current(changed), NUMBER_SAVE_DELAY);
+    };
+
+    useEffect(() => () => {
+        if (pending.current !== null) {
+            latestStore.current(pending.current);
+        }
+    }, []);
 
     return (
         <div className="mootimeter-number-input">
@@ -420,8 +500,14 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         type="number"
                         className="mootimeter_settings_selector"
                         min={min}
+                        max={max === Number.MAX_SAFE_INTEGER ? undefined : max}
+                        step={step}
                         value={current}
-                        onChange={(e) => setCurrent(e.target.value)}
+                        onChange={(e) => {
+                            // Typing replaces the value set with the buttons.
+                            forgetPending();
+                            setCurrent(e.target.value);
+                        }}
                         onBlur={() => store(Number(current))}
                         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                     />
@@ -431,7 +517,7 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         aria-hidden="true"
                         tabIndex={-1}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => store(Number(current) + 1)}
+                        onClick={() => change(step)}
                     >
                         <i className="icon fa fa-sort-up" aria-hidden="true"></i>
                     </button>
@@ -441,7 +527,7 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         aria-hidden="true"
                         tabIndex={-1}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => store(Number(current) - 1)}
+                        onClick={() => change(-step)}
                     >
                         <i className="icon fa fa-sort-down" aria-hidden="true"></i>
                     </button>

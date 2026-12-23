@@ -188,6 +188,27 @@ abstract class toolhelper extends helper {
     }
 
     /**
+     * Get the settings of the tool that describe the progress of a page instead of its configuration.
+     *
+     * Copied pages and pages of a reset course start without them.
+     *
+     * @param bool $withanswers whether the page keeps the answers of the participants
+     * @return string[] names of the settings
+     */
+    public function get_state_settings(bool $withanswers): array {
+        return [];
+    }
+
+    /**
+     * Get the formatted texts of the tool that may contain links to be adjusted when an activity is restored.
+     *
+     * @return array[] list of [table, fields, name of the mapping of the records]
+     */
+    public function get_restore_decode_contents(): array {
+        return [];
+    }
+
+    /**
      * Get the results of a page for the CSV download.
      *
      * Each section is written as a header row followed by its rows, sections are separated by an empty row.
@@ -386,6 +407,8 @@ abstract class toolhelper extends helper {
         foreach ($this->get_pages_in_course((int) $data->courseid) as $page) {
             $this->delete_all_answers($page);
         }
+        // Pages without answers start again with open submissions.
+        $this->open_submissions_in_course((int) $data->courseid, $this->get_toolname());
 
         $toolname = get_string('pluginname', 'mootimetertool_' . $this->get_toolname());
         return [

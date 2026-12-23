@@ -110,8 +110,12 @@ final class answers_test extends route_testcase {
         $payload = $this->payload($this->api('GET', $this->path . '?text=moodle'));
         $this->assertSame([(int) $own->id], array_column($payload['items'], 'id'));
 
+        $revision = fn(): int => (new wordcloud())->get_data_changed((int) $this->page->id, wordcloud::CHANGE_SETTINGS);
+        $before = $revision();
         $payload = $this->payload($this->api('PATCH', $this->path . '/' . $own->id, ['text' => 'Changed']));
         $this->assertSame('Changed', $payload['text']);
+        // The author reloads the page, although answers of others do not reload it.
+        $this->assertGreaterThan($before, $revision());
         $this->assert_problem($this->api('PATCH', $this->path . '/' . $own->id, ['text' => '']), 422, 'emptyanswer');
     }
 

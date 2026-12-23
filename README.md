@@ -58,8 +58,8 @@ Moderators can open and close the submission of each page and start a countdown 
 automatically. The state is derived from the stored settings and the time of the server, no cron job is
 needed. Optionally, the results are published once the submission is closed.
 
-The participation counter shows how many of the active participants answered and how many participants
-can take part, filtered by group in the group modes. Active participants are the ones who showed the page
+The participation counter shows how many participants answered, how many are active at the moment and how
+many can take part, filtered by group in the group modes. Active participants are the ones who showed the page
 within the last 30 seconds (or two polling intervals). They are tracked in the application cache
 `mod_mootimeter/presence` only, without database writes and without any persistent personal data.
 
@@ -86,8 +86,9 @@ contributions in several tables override `get_respondents_sql()` and `delete_ans
 of tools belong to `mod_mootimeter` with the page id as item id; a tool declares its file areas in
 `get_file_areas()`, mod_mootimeter serves, deletes and backs them up.
 
-The styles in `styles.css` only use the design tokens (`--mds-*`) and Bootstrap custom properties, so that
-they work in the light and the dark colour mode.
+The styles in `styles.css` define the colours of the plugin as custom properties of `.mootimetercontainer`
+with variants for the dark colour mode. New styles use these properties or the ones of Bootstrap instead of
+fixed colours.
 
 ## Installing via uploaded ZIP file ##
 

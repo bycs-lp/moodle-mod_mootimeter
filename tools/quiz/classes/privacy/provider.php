@@ -27,6 +27,7 @@ namespace mootimetertool_quiz\privacy;
 
 use core_privacy\local\metadata\collection;
 use core_privacy\local\request\contextlist;
+use core_privacy\local\request\transform;
 use core_privacy\local\request\writer;
 use mod_mootimeter\privacy\mootimeter_plugin_request_data;
 
@@ -124,6 +125,7 @@ class provider implements
         $sql = "SELECT DISTINCT mtmta.usermodified as userid
                   FROM {context} ctx
                   JOIN {course_modules} cm ON cm.id = ctx.instanceid
+                  JOIN {modules} m ON cm.module = m.id AND m.name = :modulename
                   JOIN {mootimeter} mtm ON cm.instance = mtm.id
                   JOIN {mootimeter_pages} mtmp ON mtmp.instance = mtm.id
                   JOIN {mootimetertool_quiz_answers} mtmta ON mtmta.pageid = mtmp.id
@@ -145,19 +147,23 @@ class provider implements
 
         $mtmthelper = new \mootimetertool_quiz\quiz();
 
-        $contextdata = $mtmthelper->get_user_answers(
-            $mtmthelper->get_answer_table(),
-            $exportdata->get_page()->id,
-            $mtmthelper->get_answer_column(),
-            $exportdata->get_user()->id
-        );
+        $pageid = (int) $exportdata->get_page()->id;
+        $userid = (int) $exportdata->get_user()->id;
+        $options = $mtmthelper->get_answer_options($pageid);
         $i = 1;
-        foreach ($contextdata as $row) {
-            $answeroption = $mtmthelper->get_answer_option(['id' => $row->optionid]);
-            $answer = ['answeroptionid' => $row->optionid, 'answer' => $answeroption->optiontext];
+        foreach ($mtmthelper->get_answers($mtmthelper->get_answer_table(), $pageid) as $row) {
+            if ((int) $row->usermodified !== $userid) {
+                continue;
+            }
+            $answer = [
+                'answeroptionid' => $row->optionid,
+                'answer' => $options[$row->optionid]->optiontext ?? '',
+                'timecreated' => transform::datetime($row->timecreated),
+                'timemodified' => $row->timemodified ? transform::datetime($row->timemodified) : null,
+            ];
             $currentpath = $exportdata->get_subcontext();
-            $currentpath[] = get_string('privacy:answerspath', 'mootimetertool_quiz') . "_" . $i;
-            writer::with_context($exportdata->get_context())->export_data($currentpath, (object)$answer);
+            $currentpath[] = get_string('privacy:answerspath', 'mootimetertool_quiz') . '_' . $i;
+            writer::with_context($exportdata->get_context())->export_data($currentpath, (object) $answer);
             $i++;
         }
     }

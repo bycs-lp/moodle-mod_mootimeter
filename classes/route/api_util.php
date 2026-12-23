@@ -22,6 +22,7 @@ use core\router\scope\scopeset;
 use core\router\util;
 use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\exception\precondition_failed_exception;
+use mod_mootimeter\exception\validation_exception;
 use mod_mootimeter\helper;
 use mod_mootimeter\local\access;
 use mod_mootimeter\toolhelper;
@@ -84,10 +85,21 @@ final class api_util {
      * @throws precondition_failed_exception
      */
     public static function require_if_match(ServerRequestInterface $request, \stdClass $page): void {
-        $expected = trim($request->getHeaderLine(header_if_match::NAME));
-        if ($expected !== '' && $expected !== '*' && $expected !== self::get_page_etag($page)) {
+        if (!self::matches_page($request, $page)) {
             throw new precondition_failed_exception('pagechanged', 'mod_mootimeter');
         }
+    }
+
+    /**
+     * Whether the client loaded the current version of the page, also true if the request does not name a version.
+     *
+     * @param ServerRequestInterface $request
+     * @param \stdClass $page
+     * @return bool
+     */
+    private static function matches_page(ServerRequestInterface $request, \stdClass $page): bool {
+        $expected = trim($request->getHeaderLine(header_if_match::NAME));
+        return $expected === '' || $expected === '*' || $expected === self::get_page_etag($page);
     }
 
     /**
@@ -98,7 +110,8 @@ final class api_util {
      *
      * The entity tag of the committed change is taken while still holding the lock and used by
      * {@see self::with_page_etag()} for the same page record: a change of somebody else after the lock is released
-     * must not be covered by the entity tag the client gets together with the result of its change.
+     * must not be covered by the entity tag the client gets together with the result of its change. The same applies to a
+     * change before: unchecked changes of an outdated page get no entity tag, so the next checked change is rejected.
      *
      * @param ServerRequestInterface $request
      * @param \stdClass $page
@@ -113,12 +126,14 @@ final class api_util {
         bool $checkifmatch = true,
     ): mixed {
         return helper::with_lock(helper::page_lock_key((int) $page->id), function () use ($request, $page, $change, $checkifmatch) {
+            (new helper())->require_page($page);
             if ($checkifmatch) {
                 self::require_if_match($request, $page);
             }
+            $uptodate = self::matches_page($request, $page);
             $result = (new helper())->transaction($change);
             self::$changedetags ??= new \WeakMap();
-            self::$changedetags[$page] = self::get_page_etag($page);
+            self::$changedetags[$page] = $uptodate ? self::get_page_etag($page) : '';
             return $result;
         });
     }
@@ -134,7 +149,8 @@ final class api_util {
      * @return ResponseInterface
      */
     public static function with_page_etag(ResponseInterface $response, \stdClass $page): ResponseInterface {
-        return $response->withHeader('ETag', self::$changedetags[$page] ?? self::get_page_etag($page));
+        $etag = self::$changedetags[$page] ?? self::get_page_etag($page);
+        return $etag === '' ? $response : $response->withHeader('ETag', $etag);
     }
 
     /**
@@ -192,6 +208,26 @@ final class api_util {
      */
     public static function get_body(ServerRequestInterface $request): array {
         return (array) $request->getParsedBody();
+    }
+
+    /**
+     * Get a list from the JSON body that replaces stored data.
+     *
+     * The list has to be sent, an incomplete request would delete everything otherwise.
+     *
+     * @param ServerRequestInterface $request
+     * @param string $field
+     * @return array
+     * @throws validation_exception
+     */
+    public static function get_required_list(ServerRequestInterface $request, string $field): array {
+        $list = self::get_body($request)[$field] ?? null;
+        if (!is_array($list)) {
+            throw new validation_exception('err_required', 'core_form', null, [
+                ['field' => $field, 'message' => get_string('err_required', 'core_form')],
+            ]);
+        }
+        return $list;
     }
 
     /**

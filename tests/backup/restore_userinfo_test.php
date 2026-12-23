@@ -186,4 +186,36 @@ final class restore_userinfo_test extends \advanced_testcase {
         $rc->destroy();
         return $newcourseid;
     }
+
+    /**
+     * The suggestions of the participants are user data, a backup may contain them although they are not restored.
+     *
+     * @covers \restore_mootimetertool_ranking_subplugin
+     */
+    public function test_restore_ranking_suggestions_without_userinfo(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $module = $this->getDataGenerator()->create_module('mootimeter', ['course' => $course->id]);
+        $page = $this->getDataGenerator()->get_plugin_generator('mod_mootimeter')
+            ->create_page(['instance' => $module->id, 'tool' => 'ranking']);
+        $ranking = new \mootimetertool_ranking\ranking();
+        $ranking->replace_items($page, [['text' => 'Of the teacher']]);
+        $ranking->set_tool_config($page, 'source', 'participants');
+        $this->setUser($student);
+        $ranking->suggest_item($page, 'Of a participant');
+        $this->setAdminUser();
+
+        $newcourseid = $this->backup_and_restore_course($course, false);
+
+        $instanceid = $DB->get_field('mootimeter', 'id', ['course' => $newcourseid], MUST_EXIST);
+        $pageid = $DB->get_field('mootimeter_pages', 'id', ['instance' => $instanceid], MUST_EXIST);
+        $this->assertSame(
+            ['Of the teacher'],
+            $DB->get_fieldset('mootimetertool_ranking_items', 'text', ['pageid' => $pageid])
+        );
+    }
 }

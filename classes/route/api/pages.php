@@ -286,8 +286,13 @@ class pages {
         api_util::require_sesskey($request);
         access::for_page($mootimeterpage)->require_moderator();
 
-        (new helper())->delete_all_answers($mootimeterpage);
+        api_util::change_page(
+            $request,
+            $mootimeterpage,
+            fn() => (new helper())->delete_all_answers($mootimeterpage),
+            false
+        );
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

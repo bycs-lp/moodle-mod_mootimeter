@@ -162,4 +162,16 @@ final class scale_test extends route_testcase {
     public function test_routes_are_scoped(): void {
         $this->assert_routes_are_scoped([pages::class, responses::class]);
     }
+
+    /**
+     * A request without the list of the statements must not delete them.
+     */
+    public function test_replace_statements_without_list(): void {
+        $this->setUser($this->teacher);
+        foreach ([['other' => 1], ['items' => null]] as $body) {
+            $response = $this->api('PUT', '/pages/' . $this->page->id . '/statements', $body);
+            $this->assertContains($response->getStatusCode(), [400, 422]);
+        }
+        $this->assertNotEmpty((new scale())->get_statements($this->page));
+    }
 }

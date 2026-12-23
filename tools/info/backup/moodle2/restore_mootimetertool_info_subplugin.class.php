@@ -42,6 +42,8 @@ class restore_mootimetertool_info_subplugin extends restore_subplugin {
 
         $data = (object) $data;
         $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
-        $DB->insert_record('mootimetertool_info_contents', $data);
+        $oldid = $data->id;
+        // The mapping is needed to adjust the links in the content.
+        $this->set_mapping('info_content', $oldid, $DB->insert_record('mootimetertool_info_contents', $data));
     }
 }

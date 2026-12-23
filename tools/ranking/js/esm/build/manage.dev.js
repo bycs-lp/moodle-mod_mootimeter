@@ -12,10 +12,10 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
 import { etagOf, patch, remove } from "@moodle/lms/mod_mootimeter/lib/api";
 import { Notification, TextSetting, TransparentButton } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
-import { confirmDelete, displayError, showReactModal } from "@moodle/lms/mod_mootimeter/lib/moodle";
+import { confirmDelete, displayError, plainText, showReactModal } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import { AddItemModal, CorrectOrderModal } from "./modals";
 import { VoteButtons, VotesLeft } from "./votes";
-import { COMPONENT } from "./types";
+import { COMPONENT, MAX_LENGTH } from "./types";
 function ManageActions({ page, data, refresh }) {
   const s = useStrings(COMPONENT, ["additem", "definecorrectorder"]);
   if (page.hasAnswers) {
@@ -97,7 +97,8 @@ function Manage(props) {
           TextSetting,
           {
             value: item.text,
-            label: `${s.edititem}: ${item.text}`,
+            label: `${s.edititem}: ${plainText(item.textHtml)}`,
+            maxLength: MAX_LENGTH,
             onSave: (changed) => patch(COMPONENT, `${path}/${item.id}`, { text: changed }).then(refresh)
           },
           void 0,
@@ -111,7 +112,7 @@ function Manage(props) {
         ),
         item.suggested && /* @__PURE__ */ jsxDEV("span", { className: "small d-block", children: s.suggestedby }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/manage.tsx",
-          lineNumber: 110,
+          lineNumber: 111,
           columnNumber: 48
         }, this)
       ] }, void 0, true, {
@@ -121,14 +122,14 @@ function Manage(props) {
       }, this),
       voting && /* @__PURE__ */ jsxDEV(VoteButtons, { ...props, item }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/manage.tsx",
-        lineNumber: 112,
+        lineNumber: 113,
         columnNumber: 36
       }, this),
       !locked && /* @__PURE__ */ jsxDEV(
         TransparentButton,
         {
           icon: "fa-trash",
-          title: `${s.deleteitem}: ${item.text}`,
+          title: `${s.deleteitem}: ${plainText(item.textHtml)}`,
           className: "text-body",
           onClick: () => removeItem(item)
         },
@@ -136,7 +137,7 @@ function Manage(props) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/manage.tsx",
-          lineNumber: 114,
+          lineNumber: 115,
           columnNumber: 29
         },
         this

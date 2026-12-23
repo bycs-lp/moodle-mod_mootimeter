@@ -46,6 +46,7 @@ $string['invalidweight'] = 'You can give a question at most {$a} votes.';
 $string['markanswered'] = 'Mark as answered';
 $string['markopen'] = 'Mark as open';
 $string['maxlength'] = 'Maximum length of a question (up to 1000 characters)';
+$string['namevisible'] = 'Everyone can see your name with your question.';
 $string['noquestions'] = 'There are no questions yet.';
 $string['novotesleft'] = 'You have no votes left.';
 $string['order'] = 'Order';

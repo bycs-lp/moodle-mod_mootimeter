@@ -53,6 +53,7 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
             <NumberSetting
                 value={data.votesPerQuestion}
                 min={1}
+                max={10}
                 label={s.votesperquestion}
                 onSave={(votesPerQuestion) => save({votesPerQuestion})}
             />
@@ -62,7 +63,13 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                 label={s.questionsperuser}
                 onSave={(questionsPerUser) => save({questionsPerUser})}
             />
-            <NumberSetting value={data.maxLength} min={1} label={s.maxlength} onSave={(maxLength) => save({maxLength})} />
+            <NumberSetting
+                value={data.maxLength}
+                min={1}
+                max={1000}
+                label={s.maxlength}
+                onSave={(maxLength) => save({maxLength})}
+            />
             <AnonymousModeSetting page={page} onStored={refresh} />
         </>
     );

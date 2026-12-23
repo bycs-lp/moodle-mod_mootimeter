@@ -271,4 +271,30 @@ final class custom_completion_test extends \advanced_testcase {
             $descriptions['completioncorrectpages']
         );
     }
+
+    /**
+     * A change while the recalculation runs is recalculated afterwards, otherwise one task is enough.
+     */
+    public function test_queue_recalculation_while_running(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $queue = \mod_mootimeter\task\recalculate_completion::queue(...);
+        $count = fn(): int => count(
+            \core\task\manager::get_adhoc_tasks('\\' . \mod_mootimeter\task\recalculate_completion::class)
+        );
+
+        $queue(5);
+        $queue(5);
+        $this->assertSame(1, $count());
+
+        $DB->set_field('task_adhoc', 'timestarted', time());
+        $queue(5);
+        $queue(5);
+        $this->assertSame(2, $count());
+
+        // Tasks that failed too often never run again.
+        $DB->set_field('task_adhoc', 'attemptsavailable', 0);
+        $queue(5);
+        $this->assertSame(3, $count());
+    }
 }

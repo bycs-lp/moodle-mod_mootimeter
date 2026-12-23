@@ -95,12 +95,19 @@ class restore_mootimeter_activity_structure_step extends restore_activity_struct
         $data = (object) $data;
         $oldid = $data->id;
 
-        // A restored activity starts with open submissions.
-        if (in_array($data->name, \mod_mootimeter\helper::SUBMISSION_STATE_SETTINGS, true)) {
+        $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
+
+        // A restored activity starts with open submissions and without the progress of the tool.
+        $state = \mod_mootimeter\helper::SUBMISSION_STATE_SETTINGS;
+        $tool = $DB->get_field('mootimeter_pages', 'tool', ['id' => $data->pageid], MUST_EXIST);
+        // The tool may not be installed on this site.
+        if (in_array($tool, \mod_mootimeter\helper::get_installed_tools(), true)) {
+            $toolhelper = \mod_mootimeter\helper::get_toolhelper($tool);
+            $state = array_merge($state, $toolhelper->get_state_settings((bool) $this->get_setting_value('userinfo')));
+        }
+        if (in_array($data->name, $state, true)) {
             return;
         }
-
-        $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
 
         $newid = $DB->insert_record('mootimeter_tool_settings', $data);
         $this->set_mapping('mootimeter_tool_settings_id', $oldid, $newid);

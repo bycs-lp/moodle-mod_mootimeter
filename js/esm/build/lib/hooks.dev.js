@@ -86,22 +86,33 @@ function useCollection(component, path, deps) {
   return { items: collection.items, page, pageSize, totalPages, setPage };
 }
 __name(useCollection, "useCollection");
-function useCountdown(closesAt, offset, onExpired) {
+const MAX_EXPIRY_ATTEMPTS = 5;
+function useCountdown(closesAt, offset, open, onExpired) {
   const end = closesAt === null ? null : Date.parse(closesAt);
   const remainingAt = /* @__PURE__ */ __name(() => end === null ? null : Math.max(0, Math.ceil((end - Date.now() - offset) / 1e3)), "remainingAt");
   const [remaining, setRemaining] = useState(remainingAt);
   const expired = useRef(onExpired);
   expired.current = onExpired;
+  const stillOpen = useRef(open);
+  stillOpen.current = open;
   useEffect(() => {
     setRemaining(remainingAt());
     if (end === null) {
       return void 0;
     }
+    let attempts = 0;
+    let nextAttempt = 0;
     const timer = window.setInterval(() => {
       const value = remainingAt();
       setRemaining(value);
-      if (value === 0) {
+      if (value !== 0) {
+        return;
+      }
+      if (attempts > 0 && (!stillOpen.current || attempts >= MAX_EXPIRY_ATTEMPTS)) {
         window.clearInterval(timer);
+      } else if (Date.now() >= nextAttempt) {
+        attempts++;
+        nextAttempt = Date.now() + 1e3;
         expired.current();
       }
     }, 250);
@@ -110,6 +121,18 @@ function useCountdown(closesAt, offset, onExpired) {
   return remaining;
 }
 __name(useCountdown, "useCountdown");
+function useFocusFallback(shown) {
+  const target = useRef(null);
+  const before = useRef(shown);
+  useEffect(() => {
+    if (before.current && !shown && document.activeElement === document.body) {
+      target.current?.focus({ preventScroll: true });
+    }
+    before.current = shown;
+  }, [shown]);
+  return target;
+}
+__name(useFocusFallback, "useFocusFallback");
 function useSubmission(submissionOpen, closesAt) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -157,6 +180,7 @@ export {
   preloadStrings,
   useCollection,
   useCountdown,
+  useFocusFallback,
   useResource,
   useStrings,
   useSubmission

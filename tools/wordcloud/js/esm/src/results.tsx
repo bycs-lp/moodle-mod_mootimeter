@@ -113,7 +113,7 @@ const layoutWords = (answers: Word[], width: number, height: number) => {
  * @returns {React.JSX.Element}
  */
 export default function ResultsView({page, settingsVersion, answersVersion}: ToolViewProps): React.JSX.Element {
-    const s = useStrings('mootimetertool_wordcloud', ['no_answer_due_to_showteacherpermission', 'no_answer']);
+    const s = useStrings('mootimetertool_wordcloud', ['no_answer_due_to_showteacherpermission', 'no_answer', 'wordsnotshown']);
     const results = useResource<WordcloudResults>(COMPONENT, `/pages/${page.id}/results`, [settingsVersion, answersVersion]);
     const container = useRef<HTMLDivElement>(null);
     const [layout, setLayout] = useState<Layout | null>(null);
@@ -169,9 +169,10 @@ export default function ResultsView({page, settingsVersion, answersVersion}: Too
     }
 
     const listid = `mtmt_wordlist_${page.id}`;
+    const hidden = layout ? results.words.length - layout.words.length : 0;
     return (
         <div className="mootimeterfullwidth mootimeter-colcontent-preview mootimeter-width-xl" ref={container}
-            style={{display: 'block'}}>
+            style={{display: 'block', position: 'relative'}}>
             {!results.words.length && <p>{s.no_answer}</p>}
             {layout && (
                 <>
@@ -198,11 +199,15 @@ export default function ResultsView({page, settingsVersion, answersVersion}: Too
                             ))}
                         </g>
                     </svg>
-                    <ul id={listid} className="sr-only">
-                        {layout.words.map((word) => <li key={word.text}>{`${word.text}: ${word.count}`}</li>)}
-                    </ul>
+                    {hidden > 0 && <p className="mootimeter-wordcloud-hidden small">
+                        {s.wordsnotshown.replace('{$a}', String(hidden))}
+                    </p>}
                 </>
             )}
+            {/* All words, also the ones that do not fit into the cloud. */}
+            <ul id={listid} className="visually-hidden">
+                {results.words.map((word) => <li key={word.text}>{`${word.text}: ${word.count}`}</li>)}
+            </ul>
         </div>
     );
 }

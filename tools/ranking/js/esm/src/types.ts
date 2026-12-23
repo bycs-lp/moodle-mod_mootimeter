@@ -26,9 +26,14 @@ import type {OverviewRow} from '@moodle/lms/mod_mootimeter/lib/components';
 
 export const COMPONENT = 'mootimetertool_ranking';
 
+// Mirrors mootimetertool_ranking\ranking::MAX_LENGTH.
+export const MAX_LENGTH = 255;
+
 export type Item = {
     id: number;
+    // The stored text for moderators, plain text for participants.
     text: string;
+    textHtml: string;
     suggested: boolean;
     isOwn: boolean;
     // Vote of the current user: 1, -1 or 0.
@@ -66,6 +71,7 @@ export type Response = OverviewRow & {
 export type ResultItem = {
     id: number;
     text: string;
+    textHtml: string;
     averagePosition: number | null;
     count: number;
     correctPosition: number | null;

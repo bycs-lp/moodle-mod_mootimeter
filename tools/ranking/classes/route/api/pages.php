@@ -216,7 +216,7 @@ class pages {
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
 
-        $items = (array) (api_util::get_body($request)['items'] ?? []);
+        $items = api_util::get_required_list($request, 'items');
         api_util::change_page($request, $mootimeterpage, function () use ($ranking, $mootimeterpage, $access, $items): void {
             // Checked under the lock: a suggestion of a group the moderator can not see would be deleted by the replacement.
             if (count($ranking->get_visible_items($mootimeterpage, $access)) !== count($ranking->get_items($mootimeterpage))) {

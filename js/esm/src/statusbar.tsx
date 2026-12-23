@@ -59,6 +59,7 @@ export const formatDuration = (seconds: number): string => {
 type CountdownProps = {
     closesAt: string | null;
     serverOffset: number;
+    submissionOpen: boolean;
     onExpired: () => void;
 };
 
@@ -68,9 +69,9 @@ type CountdownProps = {
  * @param {CountdownProps} props
  * @returns {React.JSX.Element|null}
  */
-function Countdown({closesAt, serverOffset, onExpired}: CountdownProps): React.JSX.Element | null {
+function Countdown({closesAt, serverOffset, submissionOpen, onExpired}: CountdownProps): React.JSX.Element | null {
     const s = useStrings('mod_mootimeter', ['countdown', 'countdown_ended', 'countdown_remaining']);
-    const remaining = useCountdown(closesAt, serverOffset, onExpired);
+    const remaining = useCountdown(closesAt, serverOffset, submissionOpen, onExpired);
 
     if (remaining === null) {
         return null;
@@ -98,7 +99,8 @@ type CounterProps = {
 };
 
 /**
- * Live counter of the participants who answered, with the choice of the group.
+ * Live counter of the participants who answered, with the choice of the group. It changes with every answer, so screen
+ * readers do not announce it.
  *
  * @param {CounterProps} props
  * @returns {React.JSX.Element}
@@ -114,7 +116,7 @@ function ParticipationCounter({participation, groups, allowAllGroups, onGroup}: 
     const options = [...(allowAllGroups ? [{id: 0, name: c.allparticipants}] : []), ...groups];
 
     return (
-        <div className="mootimeter-participation" aria-label={s.participation}>
+        <div className="mootimeter-participation" role="group" aria-label={s.participation}>
             {options.length > 1 && (
                 <select
                     className="form-select form-select-sm w-auto"
@@ -125,7 +127,7 @@ function ParticipationCounter({participation, groups, allowAllGroups, onGroup}: 
                     {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
                 </select>
             )}
-            <span role="status">
+            <span data-region="participation">
                 <span>{fill(s.participation_answered, {answered, active})}</span>
                 <span className="mootimeter-participation-enrolled">
                     {' · '}{fill(groupId ? s.participation_enrolled_group : s.participation_enrolled, enrolled)}
@@ -171,7 +173,12 @@ export default function StatusBar(props: StatusBarProps): React.JSX.Element | nu
     }
     return (
         <div className="mootimeter-statusbar">
-            <Countdown closesAt={page.closesAt} serverOffset={serverOffset} onExpired={onExpired} />
+            <Countdown
+                closesAt={page.closesAt}
+                serverOffset={serverOffset}
+                submissionOpen={page.submissionOpen}
+                onExpired={onExpired}
+            />
             {showcounter && participation && (
                 <ParticipationCounter
                     participation={participation}

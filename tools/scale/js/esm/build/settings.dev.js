@@ -22,7 +22,7 @@ import {
 } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { confirmDelete, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
-import { COMPONENT } from "./types";
+import { COMPONENT, MAX_LENGTH } from "./types";
 function Settings({ page, settingsVersion, refresh }) {
   const s = useStrings(COMPONENT, [
     "scalemin",
@@ -96,6 +96,7 @@ function Settings({ page, settingsVersion, refresh }) {
         value: data[key],
         label: s[key.toLowerCase()],
         placeholder: s[key.toLowerCase()],
+        maxLength: MAX_LENGTH,
         onSave: (value) => save({ [key]: value })
       },
       key,
@@ -109,12 +110,12 @@ function Settings({ page, settingsVersion, refresh }) {
     )),
     /* @__PURE__ */ jsxDEV(CheckboxSetting, { value: data.requireAll, label: s.requireall, onSave: (requireAll) => save({ requireAll }) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 96,
+      lineNumber: 97,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("p", { className: "text-bold mt-3", children: s.statements }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 98,
+      lineNumber: 99,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("ol", { className: "mootimetertool-scale-statementlist list-unstyled", children: items.map((item, index) => /* @__PURE__ */ jsxDEV("li", { className: "d-flex align-items-center", children: [
@@ -124,6 +125,7 @@ function Settings({ page, settingsVersion, refresh }) {
           value: item.text,
           label: `${s.statement} ${index + 1}`,
           placeholder: s.statement_placeholder,
+          maxLength: MAX_LENGTH,
           etag,
           onSave: (text, draftEtag) => saveStatements(
             items.map((other, i) => i === index ? { ...other, text } : other),
@@ -134,19 +136,19 @@ function Settings({ page, settingsVersion, refresh }) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-          lineNumber: 102,
+          lineNumber: 103,
           columnNumber: 25
         },
         this
       ),
       index > 0 && /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-arrow-up", title: c.moveup, onClick: () => move(index, -1) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 112,
+        lineNumber: 114,
         columnNumber: 39
       }, this),
       index < items.length - 1 && /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-arrow-down", title: c.movedown, onClick: () => move(index, 1) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 114,
+        lineNumber: 116,
         columnNumber: 29
       }, this),
       items.length > 1 && /* @__PURE__ */ jsxDEV(
@@ -160,28 +162,28 @@ function Settings({ page, settingsVersion, refresh }) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-          lineNumber: 117,
+          lineNumber: 119,
           columnNumber: 29
         },
         this
       )
     ] }, item.id, true, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 101,
+      lineNumber: 102,
       columnNumber: 21
     }, this)) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 99,
+      lineNumber: 100,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(IconTextButton, { icon: "fa-plus", text: s.addstatement, onClick: addStatement, className: "mb-3" }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 123,
+      lineNumber: 125,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(AnonymousModeSetting, { page, onStored: refresh }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 125,
+      lineNumber: 127,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {

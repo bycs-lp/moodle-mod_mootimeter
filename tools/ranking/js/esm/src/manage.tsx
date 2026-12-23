@@ -26,11 +26,11 @@ import React from 'react';
 import {etagOf, patch, remove} from '@moodle/lms/mod_mootimeter/lib/api';
 import {Notification, TextSetting, TransparentButton} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {confirmDelete, displayError, showReactModal} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {confirmDelete, displayError, plainText, showReactModal} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {AddItemModal, CorrectOrderModal} from './modals';
 import {VoteButtons, VotesLeft} from './votes';
-import {COMPONENT, type Item, type RankingData} from './types';
+import {COMPONENT, MAX_LENGTH, type Item, type RankingData} from './types';
 
 type ManageProps = ToolViewProps & {
     data: RankingData;
@@ -104,7 +104,8 @@ export default function Manage(props: ManageProps): React.JSX.Element {
                         <span className="mootimetertool-ranking-text">
                             <TextSetting
                                 value={item.text}
-                                label={`${s.edititem}: ${item.text}`}
+                                label={`${s.edititem}: ${plainText(item.textHtml)}`}
+                                maxLength={MAX_LENGTH}
                                 onSave={(changed) => patch(COMPONENT, `${path}/${item.id}`, {text: changed}).then(refresh)}
                             />
                             {item.suggested && <span className="small d-block">{s.suggestedby}</span>}
@@ -113,7 +114,7 @@ export default function Manage(props: ManageProps): React.JSX.Element {
                         {!locked && (
                             <TransparentButton
                                 icon="fa-trash"
-                                title={`${s.deleteitem}: ${item.text}`}
+                                title={`${s.deleteitem}: ${plainText(item.textHtml)}`}
                                 className="text-body"
                                 onClick={() => removeItem(item)}
                             />

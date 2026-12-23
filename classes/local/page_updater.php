@@ -67,7 +67,7 @@ class page_updater {
                 }
             }
             if (array_key_exists('question', $changes)) {
-                $helper->set_tool_config($page, 'question', trim(param::TEXT->clean((string) $changes['question'])));
+                $helper->set_tool_config($page, 'question', self::clean_question($changes['question']));
             }
             if (array_key_exists('visible', $changes)) {
                 $helper->set_page_visibility($page, (bool) $changes['visible']);
@@ -124,6 +124,13 @@ class page_updater {
             ));
         }
 
+        $maxlength = helper::QUESTION_MAX_LENGTH;
+        if (\core_text::strlen(self::clean_question($changes['question'] ?? '')) > $maxlength) {
+            throw new validation_exception('maximumchars', 'core', $maxlength, [
+                ['field' => 'question', 'message' => get_string('maximumchars', 'core', $maxlength)],
+            ]);
+        }
+
         if (array_key_exists('anonymousMode', $changes)) {
             $anonymous = (bool) $changes['anonymousMode'];
             if ($anonymous !== !empty(helper::get_tool_config($page, 'anonymousmode')) && $this->helper->has_answers($page)) {
@@ -134,5 +141,15 @@ class page_updater {
         if (array_key_exists('countdownExtendSeconds', $changes) && !$startscountdown && !$this->helper->get_countdown_end($page)) {
             throw new conflict_exception('nocountdown', 'mod_mootimeter');
         }
+    }
+
+    /**
+     * Clean a question.
+     *
+     * @param mixed $question
+     * @return string
+     */
+    private static function clean_question(mixed $question): string {
+        return trim(param::TEXT->clean((string) $question));
     }
 }

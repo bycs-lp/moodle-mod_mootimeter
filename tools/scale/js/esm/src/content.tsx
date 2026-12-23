@@ -24,9 +24,11 @@
 
 import React, {useEffect, useId, useState} from 'react';
 import {post} from '@moodle/lms/mod_mootimeter/lib/api';
-import {FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
+import {
+    AnonymityHint, FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton,
+} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {addToast} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {addToast, plainText} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {COMPONENT, scaleValues, type ScaleData, type Statement} from './types';
 
@@ -54,9 +56,8 @@ function Slider({data, statement, value, disabled, onChange}: SliderProps): Reac
     const values = scaleValues(min, max);
     const rated = value !== null;
     const middle = Math.round((min + max) / 2);
-    const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
     const names: Record<number, string> = {[middle]: data.labelMidHtml, [min]: data.labelMinHtml, [max]: data.labelMaxHtml};
-    const label = (v: number) => (names[v] ? `${v} (${plain(names[v])})` : String(v));
+    const label = (v: number) => (names[v] ? `${v} (${plainText(names[v])})` : String(v));
     const select = (e: React.SyntheticEvent<HTMLInputElement>) => onChange(Number(e.currentTarget.value));
 
     return (
@@ -72,7 +73,7 @@ function Slider({data, statement, value, disabled, onChange}: SliderProps): Reac
                     list={`${id}-ticks`}
                     value={value ?? middle}
                     disabled={disabled}
-                    aria-label={plain(statement.textHtml) || s.rating}
+                    aria-label={plainText(statement.textHtml) || s.rating}
                     aria-valuetext={value === null ? s.notrated : label(value)}
                     onChange={select}
                     // A click on the preset middle does not change the value, it rates the statement nevertheless.
@@ -153,6 +154,7 @@ export default function Content({page, isModerator, settingsVersion, answersVers
                     <>
                         {data.requireAll && !complete && <p className="text-body-secondary">{s.allstatementsrequired}</p>}
                         <SubmitButton label={s.submit} busy={submission.busy} disabled={!complete} />
+                        <AnonymityHint page={page} isModerator={isModerator} />
                     </>
                 )}
             </form>

@@ -221,7 +221,7 @@ class options {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
-        $items = api_util::get_body($request)['items'] ?? [];
+        $items = api_util::get_required_list($request, 'items');
         api_util::change_page($request, $mootimeterpage, fn() => static::get_tool()->replace_options($mootimeterpage, $items));
 
         return api_util::no_content($response, $mootimeterpage);

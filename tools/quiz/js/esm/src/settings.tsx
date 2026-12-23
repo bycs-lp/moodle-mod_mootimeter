@@ -36,7 +36,7 @@ import {
     TransparentButton,
 } from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {addToast, displayError, showModalForm} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {addToast, confirmDelete, displayError, showModalForm} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {PageInfo, ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {componentOf, type QuizData, type QuizOption, type Visualization} from './types';
 
@@ -66,13 +66,22 @@ function OptionEditor(props: OptionEditorProps): React.JSX.Element {
     const {page, option, supportscorrect, placeholder, deletelabel, correctlabel, onChanged} = props;
     const [text, setText] = useState(option.text);
     const [iscorrect, setIscorrect] = useState(option.isCorrect);
+    const s = useStrings('mootimetertool_quiz', ['deleteoption', 'deleteoption_confirm']);
     const path = `/pages/${page.id}/options/${option.id}`;
+    // Tells the controls of the options apart.
+    const labelOf = (label: string) => (option.text ? `${label}: ${option.text}` : label);
 
     useEffect(() => setText(option.text), [option.text]);
     useEffect(() => setIscorrect(option.isCorrect), [option.isCorrect]);
 
     const update = (body: {text?: string; isCorrect?: boolean}) => {
         patch(componentOf(page), path, body).then(onChanged).catch(displayError);
+    };
+
+    const removeOption = async() => {
+        if (!page.hasAnswers || await confirmDelete(s.deleteoption, s.deleteoption_confirm)) {
+            remove(componentOf(page), path).then(onChanged).catch(displayError);
+        }
     };
 
     return (
@@ -83,7 +92,7 @@ function OptionEditor(props: OptionEditorProps): React.JSX.Element {
                         <input
                             type="checkbox"
                             className="mootimeter-checkbox-switch"
-                            aria-label={correctlabel}
+                            aria-label={labelOf(correctlabel)}
                             checked={iscorrect}
                             onChange={(e) => {
                                 setIscorrect(e.target.checked);
@@ -108,11 +117,9 @@ function OptionEditor(props: OptionEditorProps): React.JSX.Element {
             />
             <TransparentButton
                 icon="fa-close"
-                title={deletelabel}
+                title={labelOf(deletelabel)}
                 className="mtmt-remove-answeroption"
-                onClick={() => {
-                    remove(componentOf(page), path).then(onChanged).catch(displayError);
-                }}
+                onClick={removeOption}
             />
         </div>
     );

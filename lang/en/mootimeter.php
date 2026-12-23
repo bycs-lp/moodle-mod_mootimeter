@@ -31,6 +31,8 @@ $string['announce_pagesadded'] = 'A new page is available.';
 $string['announce_resultspublished'] = 'The results have been published.';
 $string['announce_submissionclosed'] = 'The submission has been closed.';
 $string['announce_submissionopened'] = 'The submission has been opened.';
+$string['anonymityhint_anonymous'] = 'Your name is not shown with your answer.';
+$string['anonymityhint_named'] = 'Teachers can see your name with your answer.';
 $string['anonymous_name'] = 'Anonymous';
 $string['anonymousmode'] = 'If checked, teachers can not view voters names.';
 $string['anonymousmode_desc'] = 'This setting can not be changed when answers exist! Whether somebody answered stays visible through the activity completion.';
@@ -48,11 +50,11 @@ $string['completionanswerall'] = 'Answer all visible pages';
 $string['completionanswerall_help'] = 'Participants must answer every page that is visible to them. Hidden pages do not count. If another page is shown later, the activity is incomplete again until it is answered as well.';
 $string['completionanswerpages'] = 'Answer pages';
 $string['completionanswerpages_help'] = 'Participants must answer at least this number of visible pages. Hidden pages do not count, deleted answers are taken back.';
-$string['completioncorrectpages'] = 'Answer quiz pages correctly';
-$string['completioncorrectpages_help'] = 'Participants must answer at least this number of visible quiz pages correctly: all correct options and no other one. Polls, wordclouds and anonymous pages do not count, so the completion does not reveal how somebody answered anonymously. A page only counts once its submission is closed, otherwise participants could change their answer until the completion reveals the correct one.';
+$string['completioncorrectpages'] = 'Answer quiz and ranking pages correctly';
+$string['completioncorrectpages_help'] = 'Participants must answer at least this number of visible pages correctly: quiz pages with all correct options and no other one, ranking pages in the correct order, if one is defined. All other pages and anonymous pages do not count, so the completion does not reveal how somebody answered anonymously. A page only counts once its submission is closed, otherwise participants could change their answer until the completion reveals the correct one.';
 $string['completiondetail:answerall'] = 'Answer all pages';
 $string['completiondetail:answerpages'] = 'Answer pages: {$a}';
-$string['completiondetail:correctpages'] = 'Answer quiz pages correctly: {$a}';
+$string['completiondetail:correctpages'] = 'Answer quiz and ranking pages correctly: {$a}';
 $string['completionpagesatleastone'] = 'Enter at least 1.';
 $string['countdown'] = 'Countdown';
 $string['countdown_cancel'] = 'Stop countdown';
@@ -89,6 +91,10 @@ $string['modulename_help'] = 'The Mootimeter activity allows your students to pa
     <li>Poll: Your learners respond directly to one or more questions.</li>
     <li>Quiz: Live quiz which allows you to show users the correct answers afterwards.</li>
     <li>Wordcloud: Appears immediately after the terms are entered.</li>
+    <li>Q&amp;A wall: Your learners ask questions and vote for them, you answer them.</li>
+    <li>Scale: Your learners rate one or more statements on a scale.</li>
+    <li>Ranking: Your learners sort statements or vote them up and down.</li>
+    <li>Info page: Shows texts, images or media between the interactive pages.</li>
 </ul>';
 $string['modulenameplural'] = 'Mootimeter';
 $string['mootimeter:addinstance'] = 'Add mootimeter activity';
@@ -118,7 +124,6 @@ $string['participation_enrolled'] = '{$a} in the course';
 $string['participation_enrolled_group'] = '{$a} in the group';
 $string['participation_nogroup'] = 'You are not a member of a group, so the participation is not shown.';
 $string['participationvisible'] = 'Show the participation counter to participants';
-$string['please_select'] = 'Please select!';
 $string['please_select_a_page'] = 'Please select a page, to answer a question';
 $string['pluginadministration'] = 'Mootimeter administration';
 $string['pluginname'] = 'Mootimeter';

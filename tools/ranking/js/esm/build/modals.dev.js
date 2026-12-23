@@ -11,10 +11,11 @@ import { jsxDEV } from "react/jsx-dev-runtime";
  */
 import { useState } from "react";
 import { ApiError, post, put } from "@moodle/lms/mod_mootimeter/lib/api";
+import { FormattedHtml } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
-import { addToast, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
+import { addToast, displayError, plainText } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import Sortable from "./sortable";
-import { COMPONENT } from "./types";
+import { COMPONENT, MAX_LENGTH } from "./types";
 function AddItemModal({ pageId, onChanged, close }) {
   const s = useStrings(COMPONENT, ["additem", "additem_placeholder", "itemadded"]);
   const c = useStrings("core", ["closebuttontitle"]);
@@ -43,7 +44,7 @@ function AddItemModal({ pageId, onChanged, close }) {
         {
           type: "text",
           className: "form-control",
-          maxLength: 255,
+          maxLength: MAX_LENGTH,
           "aria-label": s.additem_placeholder,
           placeholder: s.additem_placeholder,
           value: text,
@@ -57,38 +58,38 @@ function AddItemModal({ pageId, onChanged, close }) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-          lineNumber: 69,
+          lineNumber: 70,
           columnNumber: 17
         },
         this
       ),
       /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "btn btn-primary", disabled: !text.trim(), children: s.additem }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-        lineNumber: 82,
+        lineNumber: 83,
         columnNumber: 17
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 68,
+      lineNumber: 69,
       columnNumber: 13
     }, this),
     problem && /* @__PURE__ */ jsxDEV("div", { className: "alert alert-warning mt-2 mb-0", role: "alert", children: problem }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 84,
+      lineNumber: 85,
       columnNumber: 25
     }, this),
     /* @__PURE__ */ jsxDEV("div", { className: "d-flex justify-content-end mt-3", children: /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-secondary", onClick: close, children: c.closebuttontitle }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 86,
+      lineNumber: 87,
       columnNumber: 17
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 85,
+      lineNumber: 86,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-    lineNumber: 67,
+    lineNumber: 68,
     columnNumber: 9
   }, this);
 }
@@ -112,7 +113,7 @@ function CorrectOrderModal({ pageId, items, etag, onChanged, close }) {
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimetertool-ranking-modal", children: [
     /* @__PURE__ */ jsxDEV("p", { children: s.correctorder_undefined }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 127,
+      lineNumber: 128,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(
@@ -120,15 +121,19 @@ function CorrectOrderModal({ pageId, items, etag, onChanged, close }) {
       {
         items: order,
         keyOf: (item) => item.id,
-        labelOf: (item) => item.text,
-        render: (item) => item.text,
+        labelOf: (item) => plainText(item.textHtml),
+        render: (item) => /* @__PURE__ */ jsxDEV(FormattedHtml, { html: item.textHtml }, void 0, false, {
+          fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
+          lineNumber: 133,
+          columnNumber: 35
+        }, this),
         onChange: setOrder
       },
       void 0,
       false,
       {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-        lineNumber: 128,
+        lineNumber: 129,
         columnNumber: 13
       },
       this
@@ -136,22 +141,22 @@ function CorrectOrderModal({ pageId, items, etag, onChanged, close }) {
     /* @__PURE__ */ jsxDEV("div", { className: "d-flex justify-content-end gap-2 mt-3", children: [
       /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-secondary", onClick: close, children: c.cancel }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-        lineNumber: 136,
+        lineNumber: 137,
         columnNumber: 17
       }, this),
       /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-primary", onClick: save, children: s.savecorrectorder }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-        lineNumber: 137,
+        lineNumber: 138,
         columnNumber: 17
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-      lineNumber: 135,
+      lineNumber: 136,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/modals.tsx",
-    lineNumber: 126,
+    lineNumber: 127,
     columnNumber: 9
   }, this);
 }

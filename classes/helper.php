@@ -24,6 +24,7 @@ use core_cache\cache;
 use core_course\cm_info;
 use mod_mootimeter\exception\conflict_exception;
 use mod_mootimeter\exception\forbidden_exception;
+use mod_mootimeter\exception\not_found_exception;
 
 /**
  * Pages, settings and answers of mootimeter activities.
@@ -55,6 +56,9 @@ class helper {
     const COUNTDOWN_MIN = 5;
     /** @var int Longest countdown in seconds. */
     const COUNTDOWN_MAX = DAYSECS;
+
+    /** @var int Maximum length of a question, the length of the column value of the settings. */
+    const QUESTION_MAX_LENGTH = 1333;
 
     /** @var int Seconds to wait for a lock before the request is rejected as conflict. */
     const LOCK_TIMEOUT = 5;
@@ -103,6 +107,19 @@ class helper {
     public function get_page(int $pageid): ?\stdClass {
         global $DB;
         return $DB->get_record('mootimeter_pages', ['id' => $pageid]) ?: null;
+    }
+
+    /**
+     * Require that a page still exists. Requests waiting for the lock of a page may find it deleted.
+     *
+     * @param \stdClass $page
+     * @throws not_found_exception
+     */
+    public function require_page(\stdClass $page): void {
+        global $DB;
+        if (!$DB->record_exists('mootimeter_pages', ['id' => $page->id])) {
+            throw new not_found_exception('pagenotfound', 'mod_mootimeter', $page->id);
+        }
     }
 
     /**
@@ -260,12 +277,15 @@ class helper {
         global $DB;
 
         $toolhelper = self::get_toolhelper($page->tool);
-        $transaction = $DB->start_delegated_transaction();
-        $toolhelper->delete_page_tool($page);
-        $DB->delete_records('mootimeter_tool_settings', ['pageid' => $page->id]);
-        $DB->delete_records('mootimeter_pages', ['id' => $page->id]);
-        $transaction->allow_commit();
-        self::forget_tool_configs((int) $page->id);
+        // Under the lock of the page, an answer submitted at the same time must not be left behind.
+        self::with_lock(self::page_lock_key((int) $page->id), function () use ($DB, $toolhelper, $page): void {
+            $this->transaction(function () use ($DB, $toolhelper, $page): void {
+                $toolhelper->delete_page_tool($page);
+                $DB->delete_records('mootimeter_tool_settings', ['pageid' => $page->id]);
+                $DB->delete_records('mootimeter_pages', ['id' => $page->id]);
+            });
+            self::forget_tool_configs((int) $page->id);
+        });
 
         if ($fileareas = $toolhelper->get_file_areas()) {
             $contextid = \core\context\module::instance(self::get_cm_by_page($page)->id)->id;
@@ -498,14 +518,18 @@ class helper {
         if (!$toolhelper->supports_answers()) {
             return;
         }
-        $toolhelper->delete_answer_records($page, $conditions);
-        $this->clear_caches($page->id);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
-        if (isset($conditions['usermodified'])) {
-            $this->update_completion((int) $page->instance, (int) $conditions['usermodified']);
-        } else {
-            $this->queue_completion_recalculation((int) $page->instance);
-        }
+        self::with_lock(self::page_lock_key((int) $page->id), fn() => $this->transaction(
+            function () use ($toolhelper, $page, $conditions): void {
+                $toolhelper->delete_answer_records($page, $conditions);
+                $this->notify_answers_changed($page, (int) ($conditions['usermodified'] ?? 0));
+                if (isset($conditions['usermodified'])) {
+                    $this->update_completion((int) $page->instance, (int) $conditions['usermodified']);
+                } else {
+                    $this->queue_completion_recalculation((int) $page->instance);
+                }
+            }
+        ));
+        $this->clear_caches((int) $page->id);
     }
 
     /**
@@ -593,6 +617,24 @@ class helper {
         self::with_lock('revision_' . $identifier . '_' . $id, function () use ($cache, $key): void {
             $cache->set($key, max((int) di::get(clock::class)->now()->format('Uv'), (int) $cache->get($key) + 1));
         });
+    }
+
+    /**
+     * Remember that existing answers changed.
+     *
+     * Participants do not reload their page for every answer, so answers changed or deleted by somebody else count as a
+     * change of the settings, which every client reloads.
+     *
+     * @param \stdClass $page
+     * @param int $userid the author of the answers, 0 for several authors
+     */
+    public function notify_answers_changed(\stdClass $page, int $userid): void {
+        global $USER;
+
+        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
+        if ($userid !== (int) $USER->id) {
+            $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+        }
     }
 
     /**
@@ -771,12 +813,14 @@ class helper {
      *
      * @param \stdClass $page
      * @throws forbidden_exception if the current user is a guest
+     * @throws not_found_exception if the page has been deleted meanwhile, e.g. while waiting for its lock
      * @throws conflict_exception if the submission is closed
      */
     public function require_submission_open(\stdClass $page): void {
         if (isguestuser()) {
             throw new forbidden_exception('guestsarenotallowed', 'error');
         }
+        $this->require_page($page);
         if (!$this->is_submission_open($page)) {
             throw new conflict_exception('submissionclosed', 'mod_mootimeter');
         }
@@ -797,20 +841,22 @@ class helper {
     }
 
     /**
-     * Open the submissions of all pages of the activities in a course.
+     * Set the pages of a tool in all activities of a course back to their initial state, e.g. with open submissions.
      *
      * @param int $courseid
+     * @param string $tool
      */
-    public function open_submissions_in_course(int $courseid): void {
+    public function open_submissions_in_course(int $courseid, string $tool): void {
         global $DB;
 
-        [$insql, $params] = $DB->get_in_or_equal(self::SUBMISSION_STATE_SETTINGS, SQL_PARAMS_NAMED);
+        $names = array_merge(self::SUBMISSION_STATE_SETTINGS, self::get_toolhelper($tool)->get_state_settings(false));
+        [$insql, $params] = $DB->get_in_or_equal($names, SQL_PARAMS_NAMED);
         $pageids = $DB->get_fieldset_sql(
             "SELECT p.id
                FROM {mootimeter_pages} p
                JOIN {mootimeter} m ON m.id = p.instance
-              WHERE m.course = :courseid",
-            ['courseid' => $courseid]
+              WHERE m.course = :courseid AND p.tool = :tool",
+            ['courseid' => $courseid, 'tool' => $tool]
         );
         foreach (array_chunk($pageids, 500) as $chunk) {
             [$pagesql, $pageparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'page');

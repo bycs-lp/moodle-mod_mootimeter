@@ -177,7 +177,7 @@ class responses {
         access::for_tool_page($mootimeterpage, static::TOOL);
         $tool = static::get_tool();
 
-        $stored = $tool->submit_response($mootimeterpage, api_util::get_body($request)['optionIds'] ?? []);
+        $stored = $tool->submit_response($mootimeterpage, api_util::get_required_list($request, 'optionIds'));
 
         return api_util::created(
             $request,
@@ -269,16 +269,20 @@ class responses {
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
         $tool = static::get_tool();
 
-        $item = $tool->replace_response(
+        // Resolved under the lock: the participant may change or withdraw the response meanwhile.
+        $item = api_util::change_page($request, $mootimeterpage, fn(): array => $tool->replace_response(
             $mootimeterpage,
             static::get_accessible_response($access, $request),
-            api_util::get_body($request)['optionIds'] ?? []
-        );
+            api_util::get_required_list($request, 'optionIds')
+        ), false);
+        // Read again after the commit, the cached answers are renewed with it.
+        $item = $tool->get_response_of_user($mootimeterpage, $item['userid'])
+            ?? throw new \mod_mootimeter\exception\not_found_exception('responsenotfound', 'mootimetertool_quiz', $item['id']);
 
         return new payload_response(
             payload: $tool->export_response($mootimeterpage, $item),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -328,6 +332,6 @@ class responses {
             static::get_tool()->delete_response($mootimeterpage, $answer);
         }, false);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }
