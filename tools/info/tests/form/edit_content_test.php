@@ -16,6 +16,7 @@
 
 namespace mootimetertool_info\form;
 
+use mod_mootimeter\exception\conflict_exception;
 use mod_mootimeter\exception\forbidden_exception;
 use mootimetertool_info\info;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -121,7 +122,17 @@ final class edit_content_test extends \advanced_testcase {
 
         $editor = ['text' => '<p>Mine</p>', 'format' => FORMAT_HTML, 'itemid' => file_get_unused_draft_itemid()];
         $this->assertFalse($this->submit($page, $editor, '')->is_validated());
-        $this->assertTrue($this->submit($page, $editor)->is_validated());
+        $form = $this->submit($page, $editor);
+        $this->assertTrue($form->is_validated());
+
+        // Saved between the validation and the processing.
+        (new info())->save_content($page, '<p>Of the colleague again</p>', FORMAT_HTML);
+        try {
+            $form->process_dynamic_submission();
+            $this->fail('The content of the colleague must not be overwritten.');
+        } catch (conflict_exception) {
+            $this->assertSame('<p>Of the colleague again</p>', (new info())->get_content($page)->content);
+        }
     }
 
     /**

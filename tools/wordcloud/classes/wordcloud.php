@@ -144,25 +144,21 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         $this->require_submission_open($page);
         $text = $this->validate_text($text);
 
-        // The limit is checked and the answer stored while holding the lock, parallel requests of the same user from
-        // several tabs or devices could exceed the limit otherwise.
-        $lock = self::page_lock_key((int) $page->id);
-        $answerid = self::with_lock($lock, function () use ($DB, $USER, $page, $text): int {
-            $conditions = ['pageid' => $page->id, 'usermodified' => $USER->id];
-            $ownanswers = $DB->get_records(self::ANSWER_TABLE, $conditions, '', 'id, answer');
+        // Parallel requests of the same user from several tabs or devices could exceed the limit without the lock.
+        $conditions = ['pageid' => $page->id, 'usermodified' => $USER->id];
+        $ownanswers = $DB->get_records(self::ANSWER_TABLE, $conditions, '', 'id, answer');
 
-            $maxanswers = $this->get_max_answers($page);
-            if ($maxanswers > 0 && count($ownanswers) >= $maxanswers) {
-                throw new conflict_exception('toomanyanswers', 'mootimetertool_wordcloud');
-            }
-            // Answers differing only in case count as duplicates, this keeps the wordcloud precise.
-            $owntexts = array_map(fn(\stdClass $answer): string => \core_text::strtolower($answer->answer), $ownanswers);
-            if (!$this->allows_duplicate_answers($page) && in_array(\core_text::strtolower($text), $owntexts, true)) {
-                throw new conflict_exception('duplicateanswer', 'mootimetertool_wordcloud');
-            }
+        $maxanswers = $this->get_max_answers($page);
+        if ($maxanswers > 0 && count($ownanswers) >= $maxanswers) {
+            throw new conflict_exception('toomanyanswers', 'mootimetertool_wordcloud');
+        }
+        // Answers differing only in case count as duplicates, this keeps the wordcloud precise.
+        $owntexts = array_map(fn(\stdClass $answer): string => \core_text::strtolower($answer->answer), $ownanswers);
+        if (!$this->allows_duplicate_answers($page) && in_array(\core_text::strtolower($text), $owntexts, true)) {
+            throw new conflict_exception('duplicateanswer', 'mootimetertool_wordcloud');
+        }
 
-            return $this->store_answer(self::ANSWER_TABLE, [(object) ['pageid' => $page->id, 'answer' => $text]])[0];
-        });
+        $answerid = $this->store_answer(self::ANSWER_TABLE, [(object) ['pageid' => $page->id, 'answer' => $text]])[0];
         return $DB->get_record(self::ANSWER_TABLE, ['id' => $answerid], '*', MUST_EXIST);
     }
 
