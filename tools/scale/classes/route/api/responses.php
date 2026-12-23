@@ -26,7 +26,6 @@ use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
-use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\local\access;
 use mod_mootimeter\route\api_util;
 use mod_mootimeter\route\schema\collection;
@@ -54,15 +53,11 @@ class responses {
      * @param access $access
      * @param ServerRequestInterface $request
      * @return array
-     * @throws forbidden_exception
+     * @throws \mod_mootimeter\exception\forbidden_exception
      */
     protected static function get_accessible_response(access $access, ServerRequestInterface $request): array {
-        global $USER;
-
         $response = (new scale())->get_response($access->get_page(), (int) $request->getAttribute('responseId'));
-        if (!$access->ismoderator && $response['userid'] !== (int) $USER->id) {
-            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
-        }
+        api_util::require_own_or_moderator($access, $response['userid']);
         return $response;
     }
 
@@ -100,18 +95,15 @@ class responses {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'scale')->require_moderator();
         $scale = new scale();
 
-        $items = $scale->export_responses($mootimeterpage, $scale->get_responses($mootimeterpage));
-        if ($scale->is_anonymous($mootimeterpage)) {
-            // The requested order is ignored, it could reveal the order of submission.
-            $items = $scale->order_anonymously($mootimeterpage, $items, fn(array $item): int => $item['id']);
-            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
-        }
+        $responses = $access->filter_visible($scale->get_responses($mootimeterpage), fn(array $item): int => $item['userid']);
+        $items = $scale->export_responses($mootimeterpage, $responses);
+        $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id'];
 
         return new payload_response(
-            payload: api_util::collection($request, $items, ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id']),
+            payload: api_util::answer_collection($request, $scale, $mootimeterpage, $items, $sortfields),
             request: $request,
             response: $response,
         );
@@ -171,7 +163,7 @@ class responses {
             $response,
             $scale->export_responses($mootimeterpage, [$stored])[0],
             [self::class, 'get_response'],
-            ['pageId' => $mootimeterpage->id, 'responseId' => $stored['id']],
+            ['pageId' => $mootimeterpage->id, 'responseId' => $scale->export_response_id($mootimeterpage, $stored['id'])],
         );
     }
 
@@ -250,10 +242,15 @@ class responses {
         \stdClass $mootimeterpage,
     ): ResponseInterface {
         api_util::require_sesskey($request);
-        $access = access::for_tool_page($mootimeterpage, 'scale')->require_submission_open_for_participants();
+        $access = access::for_tool_page($mootimeterpage, 'scale');
 
-        (new scale())->delete_response($mootimeterpage, static::get_accessible_response($access, $request));
+        // Resolved and checked under the lock: a new submission replaces the response, the submission may be closed.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $request): void {
+            $answer = static::get_accessible_response($access, $request);
+            $access->require_submission_open_for_participants();
+            (new scale())->delete_response($mootimeterpage, $answer);
+        }, false);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

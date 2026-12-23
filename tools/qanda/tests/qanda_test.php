@@ -19,6 +19,7 @@ namespace mootimetertool_qanda;
 use mod_mootimeter\exception\conflict_exception;
 use mod_mootimeter\exception\validation_exception;
 use mod_mootimeter\helper;
+use mod_mootimeter\local\access;
 use mod_mootimeter\local\completion_calculator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -361,7 +362,7 @@ final class qanda_test extends \advanced_testcase {
         $qanda->update_question($this->page, $question, ['answered' => true]);
 
         $context = \core\context\module::instance($this->module->cmid);
-        [$section] = $qanda->export_results_csv($this->page, $context);
+        [$section] = $qanda->export_results_csv($this->page, $context, access::for_page($this->page));
 
         $this->assertSame(
             [[get_string('anonymous_name', 'mod_mootimeter'), 'Anything?', 0, get_string('answered', 'mootimetertool_qanda'), '']],

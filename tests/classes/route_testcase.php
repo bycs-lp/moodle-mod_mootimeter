@@ -48,7 +48,11 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
      * Create a course with a mootimeter activity and users.
      */
     protected function setup_activity(): void {
+        global $PAGE;
+
         $this->resetAfterTest();
+        // Rejected changes roll back their transaction, the tests continue with further requests afterwards.
+        $this->preventResetByRollback();
 
         $generator = $this->getDataGenerator();
         $this->course = $generator->create_course();
@@ -56,6 +60,8 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
         $this->teacher = $generator->create_and_enrol($this->course, 'editingteacher');
         $this->student = $generator->create_and_enrol($this->course, 'student');
         $this->outsider = $generator->create_user();
+        // Without the rollback the welcome messages of the enrolments are sent and set up the theme of the page.
+        $PAGE = new \moodle_page();
     }
 
     /**
@@ -84,25 +90,46 @@ abstract class route_testcase extends \core\tests\router\route_testcase {
      * @param string $path path below the API group, including the component
      * @param array|null $body JSON body
      * @param bool $sesskey whether the session key header is sent
+     * @param array $headers additional headers
      * @return ResponseInterface
      */
-    protected function api(string $method, string $path, ?array $body = null, bool $sesskey = true): ResponseInterface {
+    protected function api(
+        string $method,
+        string $path,
+        ?array $body = null,
+        bool $sesskey = true,
+        array $headers = [],
+    ): ResponseInterface {
         global $PAGE;
 
         // Every HTTP request starts with a fresh page. Otherwise, e.g. the welcome message sent on enrolment has already
         // set up the theme and require_login() fails to set the course.
         $PAGE = new \moodle_page();
 
-        $headers = ['HTTP_ACCEPT' => 'application/json'];
+        $headers['HTTP_ACCEPT'] = 'application/json';
         if ($sesskey) {
             $headers[header_sesskey::NAME] = sesskey();
         }
-        return $this->process_api_request(
+        // Newer cores add the session key in process_api_request() to every state changing request.
+        return $this->process_request(
             method: $method,
             path: $path,
+            prefix: \core\router\route_loader_interface::ROUTE_GROUP_API,
             headers: $headers,
             body: $body === null ? null : Utils::streamFor(json_encode($body)),
         );
+    }
+
+    /**
+     * Assert that a state changing request without session key is rejected.
+     *
+     * Newer cores reject it in their authentication middleware before the route runs, with their own error format.
+     *
+     * @param ResponseInterface $response
+     */
+    protected function assert_invalid_sesskey(ResponseInterface $response): void {
+        $this->assertSame(403, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertStringContainsString('invalidsesskey', (string) $response->getBody());
     }
 
     /**

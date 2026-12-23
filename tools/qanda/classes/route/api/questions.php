@@ -63,8 +63,10 @@ class questions {
      */
     protected static function get_visible_question(access $access, ServerRequestInterface $request): \stdClass {
         $questionid = (int) $request->getAttribute('questionId');
-        $question = (new qanda())->get_question($access->get_page(), $questionid);
-        if (!$access->ismoderator && !empty($question->hidden)) {
+        $qanda = new qanda();
+        $questions = $qanda->get_visible_questions($access);
+        $question = $questions[$qanda->resolve_question_id($access->get_page(), $questionid, array_keys($questions))] ?? null;
+        if (!$question || (!$access->ismoderator && !empty($question->hidden))) {
             throw new \mod_mootimeter\exception\not_found_exception('questionnotfound', 'mootimetertool_qanda', $questionid);
         }
         return $question;
@@ -150,7 +152,7 @@ class questions {
             'hidden' => fn(\stdClass $q): bool => $access->ismoderator && !empty($q->hidden),
             'all' => fn(\stdClass $q): bool => $access->ismoderator || empty($q->hidden),
         };
-        $questions = $qanda->sort_questions($mootimeterpage, array_filter($qanda->get_questions($mootimeterpage), $filter), $order);
+        $questions = $qanda->sort_questions($mootimeterpage, array_filter($qanda->get_visible_questions($access), $filter), $order);
 
         return new payload_response(
             payload: api_util::collection($request, $qanda->export_questions($access, $questions)),
@@ -213,7 +215,7 @@ class questions {
             $response,
             $qanda->export_questions($access, [$question])[0],
             [self::class, 'get_question'],
-            ['pageId' => $mootimeterpage->id, 'questionId' => $question->id],
+            ['pageId' => $mootimeterpage->id, 'questionId' => $qanda->export_question_id($mootimeterpage, (int) $question->id)],
         );
     }
 
@@ -307,23 +309,32 @@ class questions {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
+        global $DB;
+
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'qanda');
-        $question = static::get_visible_question($access, $request);
         $changes = array_intersect_key(api_util::get_body($request), array_flip(['text', 'answered', 'hidden', 'pinned']));
-        static::require_author_or_moderator($access, $question);
         if (!$access->ismoderator) {
             if (array_diff(array_keys($changes), ['text'])) {
                 throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
             }
-            // Votes for a changed question would support something else.
-            if ((int) $question->votes > 0) {
-                throw new conflict_exception('questionhasvotes', 'mootimetertool_qanda');
-            }
         }
         $qanda = new qanda();
 
-        $question = $qanda->update_question($mootimeterpage, $question, $changes);
+        $update = function () use ($DB, $access, $qanda, $mootimeterpage, $request, $changes): void {
+            // Loaded and checked under the lock, the question may be hidden or the submission closed meanwhile.
+            $question = static::get_visible_question($access, $request);
+            static::require_author_or_moderator($access, $question);
+            // Votes for a changed question would support something else. Votes of all groups count, also the ones the
+            // author does not see.
+            if (!$access->ismoderator && $DB->record_exists('mootimetertool_qanda_votes', ['questionid' => $question->id])) {
+                throw new conflict_exception('questionhasvotes', 'mootimetertool_qanda');
+            }
+            $qanda->update_question($mootimeterpage, $question, $changes);
+        };
+        api_util::change_page($request, $mootimeterpage, $update, false);
+        // Reloaded with the votes of the groups the user may see, the stored sum contains all groups.
+        $question = static::get_visible_question($access, $request);
 
         return new payload_response(
             payload: $qanda->export_questions($access, [$question])[0],
@@ -370,10 +381,13 @@ class questions {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'qanda');
-        $question = static::get_visible_question($access, $request);
-        static::require_author_or_moderator($access, $question);
 
-        (new qanda())->delete_question($mootimeterpage, $question);
+        // Loaded and checked under the lock, the question may be hidden or the submission closed meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $request): void {
+            $question = static::get_visible_question($access, $request);
+            static::require_author_or_moderator($access, $question);
+            (new qanda())->delete_question($mootimeterpage, $question);
+        }, false);
 
         return api_util::no_content($response);
     }
@@ -428,15 +442,16 @@ class questions {
         $access = access::for_tool_page($mootimeterpage, 'qanda');
         $qanda = new qanda();
 
-        $question = $qanda->vote(
+        $qanda->vote(
             $mootimeterpage,
             static::get_visible_question($access, $request),
             (int) (api_util::get_body($request)['weight'] ?? 0),
             $access->ismoderator
         );
 
+        // Reloaded with the votes of the groups the user may see, the stored sum contains all groups.
         return new payload_response(
-            payload: $qanda->export_questions($access, [$question])[0],
+            payload: $qanda->export_questions($access, [static::get_visible_question($access, $request)])[0],
             request: $request,
             response: $response,
         );

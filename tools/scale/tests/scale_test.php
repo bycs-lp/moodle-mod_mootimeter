@@ -19,6 +19,7 @@ namespace mootimetertool_scale;
 use mod_mootimeter\exception\conflict_exception;
 use mod_mootimeter\exception\validation_exception;
 use mod_mootimeter\helper;
+use mod_mootimeter\local\access;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -266,7 +267,7 @@ final class scale_test extends \advanced_testcase {
         // The enrolment may have set up the theme already, a request starts with a fresh page.
         $PAGE = new \moodle_page();
 
-        $results = (new scale())->export_results(\mod_mootimeter\local\access::for_page($this->page));
+        $results = (new scale())->export_results(access::for_page($this->page));
 
         $this->assertTrue($results['available']);
         $this->assertSame(['Fractions', 'Decimals'], array_column($results['statements'], 'label'));
@@ -286,7 +287,7 @@ final class scale_test extends \advanced_testcase {
         $this->rate([4]);
 
         $context = \core\context\module::instance(helper::get_cm_by_page($this->page)->id);
-        [$summary, $ratings] = (new scale())->export_results_csv($this->page, $context);
+        [$summary, $ratings] = (new scale())->export_results_csv($this->page, $context, access::for_page($this->page));
 
         $this->assertSame(['Fractions', 1, 4.0, 4.0, 0, 0, 0, 1, 0], $summary['rows'][0]);
         $this->assertSame(

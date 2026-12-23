@@ -3,6 +3,8 @@
     --mootimeter-surface: #fff;
     --mootimeter-content-color: #00091e;
     --mootimeter-success-bg: #d9f6e0;
+    --mootimeter-success: #1b7a34;
+    --mootimeter-warning: #b00020;
     --mootimeter-wordcloud-1: #c0580a;
     --mootimeter-wordcloud-2: #1a5fa8;
     --mootimeter-wordcloud-3: #b33000;
@@ -18,12 +20,18 @@
     --mootimeter-surface: var(--bs-body-bg);
     --mootimeter-content-color: var(--bs-body-color);
     --mootimeter-success-bg: var(--bs-success-bg-subtle);
+    --mootimeter-success: #7ddc93;
+    --mootimeter-warning: #ff9a9a;
     --mootimeter-wordcloud-1: #f0a070;
     --mootimeter-wordcloud-2: #7fb2ec;
     --mootimeter-wordcloud-3: #ff8a65;
     --mootimeter-wordcloud-4: #81c784;
     --mootimeter-wordcloud-5: #b39ddb;
     --mootimeter-wordcloud-6: #f48fb1;
+}
+/* Themes may give the container a dark text colour for a light background, the content follows the dark mode. */
+[data-bs-theme="dark"] .mootimetercontainer > .row {
+    color: var(--mootimeter-content-color);
 }
 .mootimetercontainer :focus-visible {
     outline: 2px solid #d33f01;
@@ -80,12 +88,42 @@
     width: auto;
 }
 
+/* The page list has contain: size, so its content does not give the column a width. Firefox and Safari then shrink
+   the column to zero and the page numbers lie below the content column. */
+@media screen and (min-width: 680px) {
+    .mootimetercontainer #mootimeter-col-left.mootimeter-pagesonly {
+        flex: 0 0 7.5rem;
+    }
+}
+
+/* On narrow screens the columns are stacked, the page list must not push the question out of sight. */
 @media screen and (max-width: 680px) {
     .mootimetercontainer #mootimeter-col-left {
-        min-height: 646px;
-        max-height: 850px;
+        min-height: 0;
+        max-height: 50vh;
         flex-direction: column;
     }
+    .mootimetercontainer #mootimeter-col-left .mootimetercolpages {
+        min-height: 0;
+    }
+}
+
+/* Touch targets of at least 44 pixels. */
+@media (pointer: coarse) {
+    .mootimetercontainer .mootimeter-btn-icon-only-rounded,
+    .mootimetercontainer .mootimetercolcontent .mootimeter-content-menu .mootimeter-btn-icon-only-rounded {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+
+.mootimeter-btn-reset {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
 }
 
 .mootimeter-colcontent-preview svg text {
@@ -270,7 +308,7 @@
     font-style: normal;
     font-weight: 400;
     line-height: 1rem;
-    color: #60616d;
+    color: #c7c8cf;
 }
 .mootimetercontainer .mootimetercolpages ul li .mootimeter_page_select {
     display: flex;
@@ -292,7 +330,7 @@
     font-style: normal;
     font-weight: 400;
     line-height: 1rem;
-    color: #60616d;
+    color: #c7c8cf;
 }
 .mootimetercontainer .mootimetercolpages ul .mootimeter_addpage {
     background-color: #d33f01;
@@ -394,7 +432,7 @@
 }
 .mootimetercontainer .mootimetercoledit .mootimeter-render-loading {
     text-align: center;
-    color: #60616d;
+    color: #c7c8cf;
 }
 .mootimetercontainer.isNotNewPage .mootimetersettings {
     padding: 1.5rem;
@@ -732,14 +770,14 @@
     color: var(--mootimeter-content-color);
 }
 .mootimeter-colcontent-preview-notification.notification-success .icon {
-    color: #00c431;
+    color: var(--mootimeter-success);
 }
 .mootimeter-colcontent-preview-notification.notification-warning {
     background-color: rgba(255, 0, 0, 0.1019607843);
-    color: #f00;
+    color: var(--mootimeter-warning);
 }
 .mootimeter-colcontent-preview-notification.notification-warning .icon {
-    color: #f00;
+    color: var(--mootimeter-warning);
 }
 .mootimeter-colcontent-preview-notification .icon {
     width: 1.5rem;
@@ -1090,7 +1128,7 @@
     height: 1.8rem;
 }
 .mootimeter-number-input .icon {
-    color: #60616d;
+    color: #c7c8cf;
 }
 
 .mootimeter-btn {
@@ -1117,8 +1155,9 @@
 .mootimeter-btn:hover {
     background-color: #a93201;
 }
-.mootimeter-btn.disabled {
-    pointer-events: none;
+.mootimeter-btn.disabled,
+.mootimeter-btn[aria-disabled="true"] {
+    cursor: default;
     background-color: #a4a5ac;
 }
 .mootimeter-btn.mootimeter-btn-full {
@@ -1236,7 +1275,7 @@
     border-radius: 0.25rem;
 }
 .mootimeter-highlighter.mootimeter-success {
-    border: 2px solid #00c431;
+    border: 2px solid var(--mootimeter-success);
     background-color: var(--mootimeter-success-bg);
 }
 
@@ -1245,4 +1284,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem;
+}
+
+/* Outside the flow, so the hint does not change the height the cloud is laid out for. */
+.mootimeter-wordcloud-hidden {
+    position: absolute;
+    right: 1rem;
+    bottom: 0.25rem;
+    margin: 0;
 }

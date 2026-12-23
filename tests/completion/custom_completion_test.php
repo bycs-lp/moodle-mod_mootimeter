@@ -164,6 +164,32 @@ final class custom_completion_test extends \advanced_testcase {
     }
 
     /**
+     * Deleting a correct response inside a transaction takes the completion back once the answers changed for good:
+     * calculated before the commit, the cached answers of the old revision would still count.
+     */
+    public function test_delete_correct_response_in_transaction(): void {
+        $this->resetAfterTest();
+        $this->expectOutputRegex('/Recalculated the completion/');
+        $this->setup_activity(['completioncorrectpages' => 1]);
+        $ranking = new \mootimetertool_ranking\ranking();
+        $page = $this->create_page('ranking');
+        $ranking->update_settings($page, ['useCorrectOrder' => true]);
+        $ranking->replace_items($page, [['text' => 'A'], ['text' => 'B']]);
+        $this->setUser($this->student);
+        $ranking->submit_response($page, array_map('intval', array_keys($ranking->get_items($page))));
+        $this->setAdminUser();
+        $helper = new helper();
+        $helper->set_submission_open($page, false);
+        $this->runAdhocTasks(recalculate_completion::class);
+        $this->assertSame(COMPLETION_COMPLETE, $this->get_stored_state());
+
+        $response = $ranking->get_responses($page)[(int) $this->student->id];
+        $helper->transaction(fn() => $ranking->delete_response($page, $response));
+
+        $this->assertSame(COMPLETION_INCOMPLETE, $this->get_stored_state());
+    }
+
+    /**
      * A quiz page counts as correct with exactly the correct options. Polls and anonymous pages never count.
      */
     public function test_correct_pages(): void {
@@ -192,8 +218,19 @@ final class custom_completion_test extends \advanced_testcase {
         $quiz->submit_response($pages['anonymous'], [$options['anonymous'][0], $options['anonymous'][1]]);
         $this->assertSame(COMPLETION_INCOMPLETE, $this->get_state('completioncorrectpages'));
 
-        // Correcting the selection completes the rule.
+        // Correcting the selection does not complete the rule while the submission is open, otherwise participants
+        // could change their answer until the completion reveals the correct one.
         $quiz->submit_response($pages['extra'], [$options['extra'][1], $options['extra'][0]]);
+        $this->assertSame(COMPLETION_INCOMPLETE, $this->get_state('completioncorrectpages'));
+
+        // Closing the submissions completes the rule in the background.
+        $this->setAdminUser();
+        $helper = new helper();
+        foreach ($pages as $page) {
+            $helper->set_submission_open($page, false);
+        }
+        $this->runAdhocTasks(recalculate_completion::class);
+        $this->setUser($this->student);
         $this->assertSame(COMPLETION_COMPLETE, $this->get_state('completioncorrectpages'));
         $this->assertSame(COMPLETION_COMPLETE, $this->get_stored_state());
 
@@ -233,5 +270,31 @@ final class custom_completion_test extends \advanced_testcase {
             get_string('completiondetail:correctpages', 'mod_mootimeter', 1),
             $descriptions['completioncorrectpages']
         );
+    }
+
+    /**
+     * A change while the recalculation runs is recalculated afterwards, otherwise one task is enough.
+     */
+    public function test_queue_recalculation_while_running(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $queue = \mod_mootimeter\task\recalculate_completion::queue(...);
+        $count = fn(): int => count(
+            \core\task\manager::get_adhoc_tasks('\\' . \mod_mootimeter\task\recalculate_completion::class)
+        );
+
+        $queue(5);
+        $queue(5);
+        $this->assertSame(1, $count());
+
+        $DB->set_field('task_adhoc', 'timestarted', time());
+        $queue(5);
+        $queue(5);
+        $this->assertSame(2, $count());
+
+        // Tasks that failed too often never run again.
+        $DB->set_field('task_adhoc', 'attemptsavailable', 0);
+        $queue(5);
+        $this->assertSame(3, $count());
     }
 }

@@ -142,13 +142,17 @@ final class scale_test extends route_testcase {
         $items = $this->payload($this->api('GET', $base))['items'];
         $this->assertSame([get_string('anonymous_name', 'mod_mootimeter')], array_column($items, 'fullName'));
         $this->assertNull($items[0]['createdAt']);
+        // Anonymous responses get public ids, the ids would reveal the order of submission.
+        $this->assertNotSame($own['id'], $items[0]['id']);
+        $this->assert_problem($this->api('GET', $base . '/' . $own['id']), 404);
+        $publicid = $items[0]['id'];
 
         $other = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
         $this->setUser($other);
-        $this->assert_problem($this->api('DELETE', $base . '/' . $own['id']), 403, 'nopermissions');
+        $this->assert_problem($this->api('DELETE', $base . '/' . $publicid), 403, 'nopermissions');
 
         $this->setUser($this->student);
-        $this->assertSame(204, $this->api('DELETE', $base . '/' . $own['id'])->getStatusCode());
+        $this->assertSame(204, $this->api('DELETE', $base . '/' . $publicid)->getStatusCode());
         $this->assertFalse((new scale())->has_answers($this->page));
     }
 
@@ -157,5 +161,17 @@ final class scale_test extends route_testcase {
      */
     public function test_routes_are_scoped(): void {
         $this->assert_routes_are_scoped([pages::class, responses::class]);
+    }
+
+    /**
+     * A request without the list of the statements must not delete them.
+     */
+    public function test_replace_statements_without_list(): void {
+        $this->setUser($this->teacher);
+        foreach ([['other' => 1], ['items' => null]] as $body) {
+            $response = $this->api('PUT', '/pages/' . $this->page->id . '/statements', $body);
+            $this->assertContains($response->getStatusCode(), [400, 422]);
+        }
+        $this->assertNotEmpty((new scale())->get_statements($this->page));
     }
 }

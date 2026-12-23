@@ -24,11 +24,15 @@
 
 export const COMPONENT = 'mootimetertool_wordcloud';
 
+// Mirrors mootimetertool_wordcloud\wordcloud::MAX_ANSWER_LENGTH.
+export const MAX_LENGTH = 255;
+
 export type Answer = {
     id: number;
     text: string;
     fullName: string;
     createdAt: string | null;
+    createdAtText: string | null;
 };
 
 export type WordcloudData = {

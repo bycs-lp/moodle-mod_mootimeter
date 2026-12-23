@@ -26,7 +26,7 @@ import type {ComponentType} from 'react';
 import {requireAsync} from '@moodle/lms/core/amd';
 import {mountReactApp} from '@moodle/lms/core/mount';
 import {getString} from '@moodle/lms/core/stringUtils';
-import {ApiError} from './api';
+import {ApiError, STATUS_NO_RESPONSE} from './api';
 
 type NotificationModule = {
     exception: (error: unknown) => void;
@@ -41,10 +41,6 @@ type FilterEventsModule = {
     notifyFilterContentUpdated: (nodes: HTMLElement[]) => void;
 };
 
-type AjaxModule = {
-    call: (requests: {methodname: string; args: Record<string, unknown>}[]) => Promise<unknown>[];
-};
-
 type ModalFormInstance = {
     events: {FORM_SUBMITTED: string};
     addEventListener: (event: string, listener: (e: CustomEvent) => void) => void;
@@ -55,6 +51,7 @@ type ModalFormModule = new (config: {
     formClass: string;
     args: Record<string, unknown>;
     modalConfig: {title: string};
+    saveButtonText?: string;
     returnFocus?: HTMLElement | null;
 }) => ModalFormInstance;
 
@@ -80,26 +77,38 @@ type ModalEventsModule = {
     hidden: string;
 };
 
-type UserDateModule = {
-    get: (requests: {timestamp: number; format: string}[]) => Promise<string[]>;
-};
+// Messages shown without network, loaded in advance because they can not be loaded once the network is gone.
+let offlinemessages: {networkerror: string} | null = null;
 
 /**
- * Format timestamps with the date and time format of the user, like userdate() on the server.
- *
- * @param timestamps
- * @returns The formatted dates.
+ * Load what error messages need in advance: without network neither the modules nor the strings can be loaded.
  */
-export async function formatUserDates(timestamps: number[]): Promise<string[]> {
-    if (!timestamps.length) {
-        return [];
-    }
-    const [UserDate, format] = await Promise.all([
-        requireAsync<UserDateModule>('core/user_date'),
-        getString('strftimedatetimeshortaccurate', 'core_langconfig'),
+export async function preloadErrorHandling(): Promise<void> {
+    const [networkerror] = await Promise.all([
+        getString('networkerror', 'mod_mootimeter'),
+        requireAsync<ToastModule>('core/toast'),
+        requireAsync<NotificationModule>('core/notification'),
     ]);
-    return UserDate.get(timestamps.map((timestamp) => ({timestamp, format})));
+    offlinemessages = {networkerror};
 }
+
+/**
+ * Get the message of an error to show to the user, also without network.
+ *
+ * @param error
+ * @returns The message.
+ */
+export function errorMessage(error: ApiError): string {
+    return error.status === STATUS_NO_RESPONSE ? offlinemessages?.networkerror ?? error.message : error.message;
+}
+
+/**
+ * Escape text for HTML, core/toast renders the message as HTML.
+ *
+ * @param text
+ * @returns The escaped text.
+ */
+const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 /**
  * Show an error. Problems reported by the API are shown as toast, unexpected errors as exception dialogue.
@@ -108,7 +117,15 @@ export async function formatUserDates(timestamps: number[]): Promise<string[]> {
  */
 export async function displayError(error: unknown): Promise<void> {
     if (error instanceof ApiError) {
-        await addToast(error.message, 'danger');
+        try {
+            await addToast(errorMessage(error), 'danger');
+        } catch {
+            // Without network the toast may fail to load its template, the error must not raise another one.
+        }
+        return;
+    }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+        // The request has been aborted on purpose, e.g. after switching the page.
         return;
     }
     const Notification = await requireAsync<NotificationModule>('core/notification');
@@ -140,27 +157,26 @@ export async function confirmDelete(title: string, question: string): Promise<bo
  */
 export async function addToast(message: string, type = 'success'): Promise<void> {
     const Toast = await requireAsync<ToastModule>('core/toast');
-    await Toast.add(message, {type});
+    await Toast.add(escapeHtml(message), {type});
 }
 
+/** Event of core/edit_switch after the edit mode changed, the default action reloads the page. */
+export const EDIT_MODE_SET_EVENT = 'core/edit_switch/editModeSet';
+
 /**
- * Switch the edit mode of Moodle on without reloading the page, like the edit mode switch of the navigation does.
+ * Switch the edit mode of Moodle on, like the user does with the edit mode switch of the navigation.
  *
- * The edit mode is a setting of the user session owned by Moodle, so it is changed through the core API and the
- * switch in the navigation is updated to match.
+ * The switch of core changes the edit mode of the session and dispatches {@link EDIT_MODE_SET_EVENT}, the app
+ * handles it without reloading the page. Only to be called while the app is not in the edit mode.
  */
-export async function enableEditMode(): Promise<void> {
+export function enableEditMode(): void {
     const editswitch = document.querySelector<HTMLInputElement>('input[name="setmode"][data-context]');
-    if (!editswitch || editswitch.checked) {
-        return;
+    if (editswitch?.checked) {
+        // Switched before core listened to it, so the edit mode of the session has not been changed.
+        editswitch.dispatchEvent(new Event('change', {bubbles: true}));
+    } else {
+        editswitch?.click();
     }
-    const Ajax = await requireAsync<AjaxModule>('core/ajax');
-    await Ajax.call([{
-        methodname: 'core_change_editmode',
-        args: {context: Number(editswitch.dataset.context), setmode: true},
-    }])[0];
-    editswitch.checked = true;
-    editswitch.setAttribute('aria-checked', 'true');
 }
 
 /**
@@ -183,6 +199,7 @@ export async function notifyFilterContentUpdated(node: HTMLElement | null): Prom
  * @param title title of the modal
  * @param onSubmitted called with the result of process_dynamic_submission() after the form has been saved
  * @param returnFocus element focused after the modal is closed
+ * @param saveButtonText label of the save button, the default label of core without
  */
 export async function showModalForm(
     formClass: string,
@@ -190,9 +207,10 @@ export async function showModalForm(
     title: string,
     onSubmitted: (result: unknown) => void,
     returnFocus: HTMLElement | null = null,
+    saveButtonText?: string,
 ): Promise<void> {
     const ModalForm = await requireAsync<ModalFormModule>('core_form/modalform');
-    const form = new ModalForm({formClass, args, modalConfig: {title}, returnFocus});
+    const form = new ModalForm({formClass, args, modalConfig: {title}, returnFocus, saveButtonText});
     form.addEventListener(form.events.FORM_SUBMITTED, (e) => onSubmitted(e.detail));
     await form.show();
 }
@@ -227,3 +245,12 @@ export async function showReactModal<P extends object>(
     const unmount = mountReactApp(container, component, {...props, close: () => modal.hide()});
     modal.getRoot().on(ModalEvents.hidden, unmount);
 }
+
+/**
+ * Get the text of HTML formatted by the server, e.g. for labels.
+ *
+ * @param html
+ * @returns The text without markup.
+ */
+export const plainText = (html: string): string =>
+    new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';

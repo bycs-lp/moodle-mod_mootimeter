@@ -49,7 +49,7 @@ export default function Settings({page, refresh}: ToolViewProps): React.JSX.Elem
 
     return (
         <button type="button" className="mootimeter-btn mootimeter-btn-full" onClick={edit}>
-            <i className="icon fa fa-pencil fa-light" aria-hidden="true"></i> {s.editcontent}
+            <i className="icon fa fa-pencil" aria-hidden="true"></i> {s.editcontent}
         </button>
     );
 }

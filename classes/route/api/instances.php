@@ -181,8 +181,8 @@ class instances {
         method: ['GET'],
         title: 'Get the revisions of the data of an activity',
         description: 'Clients poll this resource and reload the data whose revision changed. The revisions are opaque '
-            . 'increasing numbers. Hidden pages are ignored for participants. The first polling participant starts the '
-            . 'default countdown of the page. Polling participants count as active '
+            . 'increasing numbers. Hidden pages are ignored for participants. Polling does not change any data, '
+            . 'but polling participants count as active '
             . 'participants of the page. The participation is only available to moderators and, if enabled for the page, '
             . 'to participants who may see the requested group.',
         queryparams: [
@@ -202,9 +202,7 @@ class instances {
         ResponseInterface $response,
         cm_info $mootimetercm,
     ): payload_response {
-        global $DB;
-
-        global $USER;
+        global $DB, $USER;
 
         $access = access::for_cm($mootimetercm);
         $params = $request->getQueryParams();
@@ -217,10 +215,9 @@ class instances {
             }
         }
 
-        $participation = di::get(participation::class);
         if ($page && !$access->ismoderator) {
-            $participation->record_presence($page, (int) $USER->id);
-            (new helper())->start_default_countdown($page);
+            // The presence is a short lived statistic in the cache, not a change of the data of the activity.
+            di::get(participation::class)->record_presence($page, (int) $USER->id);
         }
 
         return new payload_response(

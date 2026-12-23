@@ -26,7 +26,6 @@ use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
-use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\local\access;
 use mod_mootimeter\route\api_util;
 use mod_mootimeter\route\schema\collection;
@@ -55,14 +54,22 @@ class responses {
      * @param access $access
      * @param ServerRequestInterface $request
      * @return array
-     * @throws forbidden_exception
+     * @throws \mod_mootimeter\exception\forbidden_exception
+     * @throws \mod_mootimeter\exception\not_found_exception if the response of somebody else only ranks statements the
+     *         user can not see
      */
     protected static function get_accessible_response(access $access, ServerRequestInterface $request): array {
         global $USER;
 
-        $response = (new ranking())->get_response($access->get_page(), (int) $request->getAttribute('responseId'));
-        if (!$access->ismoderator && $response['userid'] !== (int) $USER->id) {
-            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
+        $ranking = new ranking();
+        $responseid = (int) $request->getAttribute('responseId');
+        $response = $ranking->get_response($access->get_page(), $responseid);
+        api_util::require_own_or_moderator($access, $response['userid']);
+        // Own rankings stay accessible, also after the participant changed the group.
+        $own = $response['userid'] === (int) $USER->id;
+        $visible = array_keys($ranking->get_visible_items($access->get_page(), $access));
+        if (!$own && !array_intersect($response['itemids'], $visible)) {
+            throw new \mod_mootimeter\exception\not_found_exception('responsenotfound', 'mootimetertool_ranking', $responseid);
         }
         return $response;
     }
@@ -101,18 +108,15 @@ class responses {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
 
-        $items = $ranking->export_responses($mootimeterpage, $ranking->get_responses($mootimeterpage));
-        if ($ranking->is_anonymous($mootimeterpage)) {
-            // The requested order is ignored, it could reveal the order of submission.
-            $items = $ranking->order_anonymously($mootimeterpage, $items, fn(array $item): int => $item['id']);
-            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
-        }
+        $responses = $access->filter_visible($ranking->get_responses($mootimeterpage), fn(array $item): int => $item['userid']);
+        $items = $ranking->export_responses($access, $responses);
+        $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id'];
 
         return new payload_response(
-            payload: api_util::collection($request, $items, ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id']),
+            payload: api_util::answer_collection($request, $ranking, $mootimeterpage, $items, $sortfields),
             request: $request,
             response: $response,
         );
@@ -163,17 +167,18 @@ class responses {
         \stdClass $mootimeterpage,
     ): payload_response {
         api_util::require_sesskey($request);
-        access::for_tool_page($mootimeterpage, 'ranking');
+        $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
 
-        $stored = $ranking->submit_response($mootimeterpage, (array) (api_util::get_body($request)['itemIds'] ?? []));
+        $itemids = $ranking->resolve_item_ids($access, (array) (api_util::get_body($request)['itemIds'] ?? []));
+        $stored = $ranking->submit_response($mootimeterpage, $itemids, $access);
 
         return api_util::created(
             $request,
             $response,
-            $ranking->export_responses($mootimeterpage, [$stored])[0],
+            $ranking->export_responses($access, [$stored])[0],
             [self::class, 'get_response'],
-            ['pageId' => $mootimeterpage->id, 'responseId' => $stored['id']],
+            ['pageId' => $mootimeterpage->id, 'responseId' => $ranking->export_response_id($mootimeterpage, $stored['id'])],
         );
     }
 
@@ -189,7 +194,8 @@ class responses {
         path: '/{responseId}',
         method: ['GET'],
         title: 'Get a response',
-        description: 'Participants can only get their own response.',
+        description: 'Participants can only get their own response. They get the number of correctly placed statements '
+            . 'only once they may see the results.',
         pathtypes: [new path_parameter(name: 'responseId', type: param::INT, description: 'Id of the response.')],
         responses: [
             new response(
@@ -209,7 +215,7 @@ class responses {
     ): payload_response {
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         return new payload_response(
-            payload: (new ranking())->export_responses($mootimeterpage, [static::get_accessible_response($access, $request)])[0],
+            payload: (new ranking())->export_responses($access, [static::get_accessible_response($access, $request)])[0],
             request: $request,
             response: $response,
         );
@@ -252,10 +258,32 @@ class responses {
         \stdClass $mootimeterpage,
     ): ResponseInterface {
         api_util::require_sesskey($request);
-        $access = access::for_tool_page($mootimeterpage, 'ranking')->require_submission_open_for_participants();
+        $access = access::for_tool_page($mootimeterpage, 'ranking');
+        $ranking = new ranking();
 
-        (new ranking())->delete_response($mootimeterpage, static::get_accessible_response($access, $request));
+        // Resolved and checked under the lock: the submission may be closed and statements may be added meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $ranking, $mootimeterpage, $request): void {
+            global $USER;
 
-        return api_util::no_content($response);
+            $userid = static::get_accessible_response($access, $request)['userid'];
+            $access->require_submission_open_for_participants();
+            $stored = $ranking->get_responses($mootimeterpage)[$userid] ?? null;
+            if (!$stored) {
+                return;
+            }
+            // The ranking is deleted as a whole, also the votes for suggestions of groups the user can not see. Participants
+            // may always withdraw their own ranking, also after changing the group.
+            $visible = array_keys($ranking->get_visible_items($mootimeterpage, $access));
+            if ($userid !== (int) $USER->id && array_diff($stored['itemids'], $visible)) {
+                throw new \mod_mootimeter\exception\forbidden_exception(
+                    'nopermissions',
+                    'error',
+                    get_capability_string('moodle/site:accessallgroups')
+                );
+            }
+            $ranking->delete_response($mootimeterpage, $stored);
+        }, false);
+
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

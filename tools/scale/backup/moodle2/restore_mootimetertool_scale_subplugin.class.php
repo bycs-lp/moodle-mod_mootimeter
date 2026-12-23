@@ -54,7 +54,9 @@ class restore_mootimetertool_scale_subplugin extends restore_subplugin {
         $data = (object) $data;
         $oldid = $data->id;
         $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
-        $this->set_mapping('mootimetertool_scale_statement', $oldid, $DB->insert_record('mootimetertool_scale_statements', $data));
+        // The mapping must use the name of the path element, get_new_parentid() looks the parent up by it.
+        $newid = $DB->insert_record('mootimetertool_scale_statements', $data);
+        $this->set_mapping('scale_statement', $oldid, $newid);
     }
 
     /**
@@ -67,7 +69,7 @@ class restore_mootimetertool_scale_subplugin extends restore_subplugin {
 
         $data = (object) $data;
         $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
-        $data->statementid = $this->get_new_parentid('mootimetertool_scale_statement');
+        $data->statementid = $this->get_new_parentid('scale_statement');
         $data->usermodified = $this->get_mappingid('user', $data->usermodified);
         if ($data->usermodified) {
             $DB->insert_record('mootimetertool_scale_answers', $data);

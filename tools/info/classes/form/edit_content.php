@@ -19,6 +19,7 @@ namespace mootimetertool_info\form;
 use core\context;
 use core\url;
 use core_form\dynamic_form;
+use mod_mootimeter\exception\conflict_exception;
 use mod_mootimeter\exception\not_found_exception;
 use mod_mootimeter\local\access;
 use mootimetertool_info\info;
@@ -63,8 +64,10 @@ class edit_content extends dynamic_form {
     #[\Override]
     public function set_data_for_dynamic_submission(): void {
         $access = $this->get_access();
+        $content = (new info())->get_content($access->get_page());
+        $content->contentversion = self::get_version($content);
         $data = file_prepare_standard_editor(
-            (new info())->get_content($access->get_page()),
+            $content,
             'content',
             info::get_editor_options($access->context),
             $access->context,
@@ -75,20 +78,56 @@ class edit_content extends dynamic_form {
         $this->set_data($data);
     }
 
+    /**
+     * Identify the stored content, to notice that somebody else saved while the form was open.
+     *
+     * @param \stdClass $content
+     * @return string
+     */
+    private static function get_version(\stdClass $content): string {
+        return sha1($content->contentformat . $content->content);
+    }
+
+    /**
+     * Whether the stored content is still the one the form was opened with.
+     *
+     * @param string $version
+     * @return bool
+     */
+    private function is_current(string $version): bool {
+        return $version === self::get_version((new info())->get_content($this->get_access()->get_page()));
+    }
+
+    #[\Override]
+    public function validation($data, $files): array {
+        $errors = parent::validation($data, $files);
+        if (!$this->is_current($data['contentversion'] ?? '')) {
+            $errors['content_editor'] = get_string('contentchanged', 'mootimetertool_info');
+        }
+        return $errors;
+    }
+
     #[\Override]
     public function process_dynamic_submission(): array {
         $access = $this->get_access();
         $page = $access->get_page();
-        $data = file_postupdate_standard_editor(
-            $this->get_data(),
-            'content',
-            info::get_editor_options($access->context),
-            $access->context,
-            'mod_mootimeter',
-            info::FILEAREA,
-            $page->id
-        );
-        (new info())->save_content($page, $data->content, (int) $data->contentformat);
+        $data = $this->get_data();
+        info::with_lock(info::page_lock_key((int) $page->id), function () use ($access, $page, $data): void {
+            // Somebody else may have saved since the validation.
+            if (!$this->is_current($data->contentversion)) {
+                throw new conflict_exception('contentchanged', 'mootimetertool_info');
+            }
+            $data = file_postupdate_standard_editor(
+                $data,
+                'content',
+                info::get_editor_options($access->context),
+                $access->context,
+                'mod_mootimeter',
+                info::FILEAREA,
+                $page->id
+            );
+            (new info())->save_content($page, $data->content, (int) $data->contentformat);
+        });
         return ['pageId' => (int) $page->id];
     }
 
@@ -104,6 +143,8 @@ class edit_content extends dynamic_form {
 
         $mform->addElement('hidden', 'pageid');
         $mform->setType('pageid', PARAM_INT);
+        $mform->addElement('hidden', 'contentversion');
+        $mform->setType('contentversion', PARAM_ALPHANUM);
 
         $mform->addElement(
             'editor',

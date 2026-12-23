@@ -31,8 +31,11 @@ class restore_mootimetertool_poll_subplugin extends restore_subplugin {
 
         $elepath = $this->get_pathfor('/mootimetertool_poll_options');
         $paths[] = new restore_path_element('poll_options', $elepath);
-        $elepath = $this->get_pathfor('/mootimetertool_poll_answers');
-        $paths[] = new restore_path_element('poll_answers', $elepath);
+
+        if ($this->get_setting_value('userinfo')) {
+            $elepath = $this->get_pathfor('/mootimetertool_poll_answers');
+            $paths[] = new restore_path_element('poll_answers', $elepath);
+        }
 
         return $paths;
     }
@@ -48,8 +51,11 @@ class restore_mootimetertool_poll_subplugin extends restore_subplugin {
         $data = (object)$data;
         $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
         $data->optionid = $this->get_mappingid('mootimetertool_poll_options', $data->optionid);
-        $data->usermodified = $this->get_mappingid('user', $data->usermodified, 0);
-        $DB->insert_record('mootimetertool_poll_answers', $data);
+        $data->usermodified = $this->get_mappingid('user', $data->usermodified);
+        // Answers of users who are not restored would belong to nobody and distort the results.
+        if ($data->usermodified) {
+            $DB->insert_record('mootimetertool_poll_answers', $data);
+        }
     }
 
     /**

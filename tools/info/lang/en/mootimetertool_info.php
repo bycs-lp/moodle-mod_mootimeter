@@ -27,6 +27,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['content'] = 'Content';
+$string['contentchanged'] = 'Somebody else changed this page in the meantime. Copy your text, close this window and open it again to continue with the current content.';
 $string['editcontent'] = 'Edit content';
 $string['nocontent'] = 'This page has no content yet.';
 $string['pluginname'] = 'Info page';

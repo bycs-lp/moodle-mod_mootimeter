@@ -7,7 +7,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 const COMPONENT = "mootimetertool_wordcloud";
+const MAX_LENGTH = 255;
 export {
-  COMPONENT
+  COMPONENT,
+  MAX_LENGTH
 };
 //# sourceMappingURL=types.dev.js.map

@@ -28,7 +28,7 @@ import {Loading} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {notifyFilterContentUpdated} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
-import {layoutCloud, type PlacedWord as PlacedCloudWord} from './cloudlayout';
+import {layoutCloud, seededRandom, type PlacedWord as PlacedCloudWord} from './cloudlayout';
 import {COMPONENT, type Word, type WordcloudResults} from './types';
 
 const MIN_FONT_SIZE = 16;
@@ -70,7 +70,7 @@ const layoutWords = (answers: Word[], width: number, height: number) => {
             text,
             count,
             multiplier: 1 + (RATIO - 1) * Math.pow(frequency, FREQUENCY_EXPONENT),
-            rotate: Math.random() > 0.8 ? -90 : 0,
+            rotate: seededRandom(text)() > 0.8 ? -90 : 0,
         };
     });
     const space = words.reduce((sum, word) => sum + word.text.length * CHAR_WIDTH * word.multiplier * word.multiplier, 0);
@@ -113,7 +113,7 @@ const layoutWords = (answers: Word[], width: number, height: number) => {
  * @returns {React.JSX.Element}
  */
 export default function ResultsView({page, settingsVersion, answersVersion}: ToolViewProps): React.JSX.Element {
-    const s = useStrings('mootimetertool_wordcloud', ['no_answer_due_to_showteacherpermission', 'no_answer']);
+    const s = useStrings('mootimetertool_wordcloud', ['no_answer_due_to_showteacherpermission', 'no_answer', 'wordsnotshown']);
     const results = useResource<WordcloudResults>(COMPONENT, `/pages/${page.id}/results`, [settingsVersion, answersVersion]);
     const container = useRef<HTMLDivElement>(null);
     const [layout, setLayout] = useState<Layout | null>(null);
@@ -169,9 +169,10 @@ export default function ResultsView({page, settingsVersion, answersVersion}: Too
     }
 
     const listid = `mtmt_wordlist_${page.id}`;
+    const hidden = layout ? results.words.length - layout.words.length : 0;
     return (
         <div className="mootimeterfullwidth mootimeter-colcontent-preview mootimeter-width-xl" ref={container}
-            style={{display: 'block'}}>
+            style={{display: 'block', position: 'relative'}}>
             {!results.words.length && <p>{s.no_answer}</p>}
             {layout && (
                 <>
@@ -198,11 +199,15 @@ export default function ResultsView({page, settingsVersion, answersVersion}: Too
                             ))}
                         </g>
                     </svg>
-                    <ul id={listid} className="sr-only">
-                        {layout.words.map((word) => <li key={word.text}>{`${word.text}: ${word.count}`}</li>)}
-                    </ul>
+                    {hidden > 0 && <p className="mootimeter-wordcloud-hidden small">
+                        {s.wordsnotshown.replace('{$a}', String(hidden))}
+                    </p>}
                 </>
             )}
+            {/* All words, also the ones that do not fit into the cloud. */}
+            <ul id={listid} className="visually-hidden">
+                {results.words.map((word) => <li key={word.text}>{`${word.text}: ${word.count}`}</li>)}
+            </ul>
         </div>
     );
 }

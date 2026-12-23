@@ -52,6 +52,10 @@ class page extends schema_object implements referenced_object {
             'submissionOpen' => new field(param::BOOL, 'Whether participants can submit and change answers.'),
             'closesAt' => new field(param::RAW, 'End of the running countdown, null without countdown.', format: 'date-time'),
             'countdownDefaultSeconds' => new field(param::INT, 'Countdown started by the first participant, 0 for none.'),
+            'countdownArmed' => new field(
+                param::BOOL,
+                'Whether the default countdown waits for the first participant, who starts it by registering a view.'
+            ),
             'autoPublishResults' => new field(param::BOOL, 'Whether the results are published once the submission is closed.'),
             'participationVisible' => new field(param::BOOL, 'Whether participants see the participation counter.'),
             'components' => new schema_object(content: [

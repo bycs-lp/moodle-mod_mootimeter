@@ -29,6 +29,9 @@ use core\router\schema\specification;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class list_of extends type_base {
+    /** @var string Description of the list, own name because newer cores declare $description in type_base. */
+    private string $listdescription;
+
     /**
      * Constructor.
      *
@@ -39,12 +42,12 @@ class list_of extends type_base {
     public function __construct(
         /** @var type_base Schema of the items. */
         protected readonly type_base $items,
-        /** @var string Description of the list. */
-        protected readonly string $description = '',
+        string $description = '',
         /** @var int Maximum number of items, 0 for no limit. */
         protected readonly int $maxitems = 0,
     ) {
         parent::__construct();
+        $this->listdescription = $description;
     }
 
     #[\Override]
@@ -53,8 +56,8 @@ class list_of extends type_base {
             'type' => 'array',
             'items' => $this->items->get_openapi_schema($api),
         ];
-        if ($this->description !== '') {
-            $data->description = $this->description;
+        if ($this->listdescription !== '') {
+            $data->description = $this->listdescription;
         }
         if ($this->maxitems) {
             $data->maxItems = $this->maxitems;

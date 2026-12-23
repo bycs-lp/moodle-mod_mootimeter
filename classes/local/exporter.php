@@ -105,6 +105,7 @@ class exporter {
             'submissionOpen' => $helper->is_submission_open($page),
             'closesAt' => ($end = $helper->get_countdown_end($page)) ? api_util::format_datetime($end) : null,
             'countdownDefaultSeconds' => $helper->get_default_countdown($page),
+            'countdownArmed' => $toolhelper->supports_answers() && $helper->is_default_countdown_armed($page),
             'autoPublishResults' => !empty(helper::get_tool_config($page, 'autopublishresults')),
             'participationVisible' => !empty(helper::get_tool_config($page, 'participationvisible')),
             'components' => $toolhelper->get_react_components(),

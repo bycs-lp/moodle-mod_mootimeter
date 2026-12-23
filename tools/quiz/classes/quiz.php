@@ -195,6 +195,11 @@ class quiz extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
+    public function get_state_settings(bool $withanswers): array {
+        return ['showanswercorrection'];
+    }
+
+    #[\Override]
     public function hook_after_new_page_created(\stdClass $page): void {
         $this->create_option($page, '', false);
         $this->create_option($page, '', false);
@@ -304,6 +309,7 @@ class quiz extends \mod_mootimeter\toolhelper {
     public function update_option(\stdClass $page, \stdClass $option, ?string $text, ?bool $iscorrect): \stdClass {
         global $DB;
 
+        $before = [(string) $option->optiontext, (int) ($option->optioniscorrect ?? 0)];
         if ($text !== null) {
             $option->optiontext = trim(param::TEXT->clean($text));
         }
@@ -311,6 +317,9 @@ class quiz extends \mod_mootimeter\toolhelper {
         if ($iscorrect !== null && $this->supports_correct_options()) {
             $correctchanged = (int) $option->optioniscorrect !== (int) $iscorrect;
             $option->optioniscorrect = (int) $iscorrect;
+        }
+        if ($before === [(string) $option->optiontext, (int) ($option->optioniscorrect ?? 0)]) {
+            return $option;
         }
         $option->timemodified = self::now();
         $DB->update_record($this->get_answer_option_table(), $option);
@@ -355,45 +364,87 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @throws validation_exception if items reference foreign options or too many options are added
      */
     public function replace_options(\stdClass $page, array $items): void {
-        global $DB;
+        // Under the page lock, so answers can not select options that are deleted in between.
+        $changed = self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $items): bool {
+            global $DB, $USER;
 
-        $existing = $this->get_answer_options($page->id);
-        $keep = [];
-        $new = 0;
-        foreach ($items as $index => $item) {
-            if (!empty($item['id'])) {
-                if (!isset($existing[$item['id']])) {
-                    throw new validation_exception('unknownoption', 'mootimetertool_quiz', null, [
-                        ['field' => "items[$index].id", 'message' => get_string('unknownoption', 'mootimetertool_quiz')],
-                    ]);
+            $existing = $this->get_answer_options($page->id);
+            $keep = [];
+            $new = 0;
+            foreach ($items as $index => $item) {
+                if (!empty($item['id'])) {
+                    if (!isset($existing[$item['id']])) {
+                        throw new validation_exception('unknownoption', 'mootimetertool_quiz', null, [
+                            ['field' => "items[$index].id", 'message' => get_string('unknownoption', 'mootimetertool_quiz')],
+                        ]);
+                    }
+                    $keep[(int) $item['id']] = $item;
+                } else {
+                    $new++;
                 }
-                $keep[(int) $item['id']] = $item;
-            } else {
-                $new++;
             }
-        }
-        if ($new > self::MAX_IMPORT_OPTIONS) {
-            throw new validation_exception('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS, [
-                ['field' => 'items', 'message' => get_string('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS)],
-            ]);
-        }
+            if ($new > self::MAX_IMPORT_OPTIONS) {
+                $message = get_string('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS);
+                throw new validation_exception('toomanyoptions', 'mootimetertool_quiz', self::MAX_IMPORT_OPTIONS, [
+                    ['field' => 'items', 'message' => $message],
+                ]);
+            }
 
-        $transaction = $DB->start_delegated_transaction();
-        foreach ($existing as $option) {
-            if (!isset($keep[$option->id])) {
-                $this->delete_option($page, $option);
-            }
+            // One transaction: the clients reload once after the commit, not once per option.
+            return $this->transaction(function () use ($DB, $USER, $page, $items, $existing, $keep): bool {
+                $removed = array_diff(array_keys($existing), array_keys($keep));
+                // An import of the same options changes nothing, the clients do not need to reload.
+                $modified = (bool) $removed;
+                if ($removed) {
+                    [$insql, $params] = $DB->get_in_or_equal($removed, SQL_PARAMS_NAMED);
+                    $DB->delete_records_select($this->get_answer_table(), "optionid $insql", $params);
+                    $DB->delete_records_select($this->get_answer_option_table(), "id $insql", $params);
+                }
+                $new = [];
+                foreach ($items as $item) {
+                    $text = trim(param::TEXT->clean((string) ($item['text'] ?? '')));
+                    $iscorrect = isset($item['isCorrect']) ? (int) (bool) $item['isCorrect'] : null;
+                    if (empty($item['id'])) {
+                        $option = (object) [
+                            'pageid' => $page->id,
+                            'usermodified' => $USER->id,
+                            'optiontext' => $text,
+                            'timecreated' => self::now(),
+                            'timemodified' => 0,
+                        ];
+                        if ($this->supports_correct_options()) {
+                            $option->optioniscorrect = (int) $iscorrect;
+                        }
+                        $new[] = $option;
+                        continue;
+                    }
+                    $option = $existing[$item['id']];
+                    $changed = (string) $option->optiontext !== $text;
+                    if ($iscorrect !== null && $this->supports_correct_options()) {
+                        $changed = $changed || (int) $option->optioniscorrect !== $iscorrect;
+                        $option->optioniscorrect = $iscorrect;
+                    }
+                    if ($changed) {
+                        $option->optiontext = $text;
+                        $option->timemodified = self::now();
+                        $DB->update_record($this->get_answer_option_table(), $option);
+                        $modified = true;
+                    }
+                }
+                if ($new) {
+                    $DB->insert_records($this->get_answer_option_table(), $new);
+                    $modified = true;
+                }
+                if ($modified) {
+                    $this->clear_caches((int) $page->id);
+                    $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+                }
+                return $modified;
+            });
+        });
+        if ($changed) {
+            $this->queue_completion_recalculation((int) $page->instance);
         }
-        foreach ($items as $item) {
-            $text = (string) ($item['text'] ?? '');
-            $iscorrect = isset($item['isCorrect']) ? (bool) $item['isCorrect'] : null;
-            if (empty($item['id'])) {
-                $this->create_option($page, $text, (bool) $iscorrect);
-            } else {
-                $this->update_option($page, $existing[$item['id']], $text, $iscorrect);
-            }
-        }
-        $transaction->allow_commit();
     }
 
     /**
@@ -437,6 +488,21 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @throws validation_exception|conflict_exception
      */
     public function submit_response(\stdClass $page, array $optionids): array {
+        // Statements or options deleted at the same time must not invalidate the checked submission.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): array => $this->submit_response_locked($page, $optionids),
+        );
+    }
+
+    /**
+     * Validate and store a submission, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param array $optionids
+     * @return array the stored response
+     */
+    protected function submit_response_locked(\stdClass $page, array $optionids): array {
         global $USER;
 
         $this->require_submission_open($page);
@@ -455,9 +521,13 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @throws validation_exception
      */
     public function replace_response(\stdClass $page, array $response, array $optionids): array {
-        $optionids = $this->validate_selection($page, $optionids);
-        $this->write_response($page, $response['userid'], $optionids);
-        return $this->get_response_of_user($page, $response['userid']);
+        // Options deleted while the request waits for the lock must not be stored.
+        return self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $response, $optionids): array {
+            $optionids = $this->validate_selection($page, $optionids);
+            $this->write_response($page, $response['userid'], $optionids);
+            $this->notify_answers_changed($page, (int) $response['userid']);
+            return $this->get_response_of_user($page, $response['userid']);
+        });
     }
 
     /**
@@ -468,6 +538,22 @@ class quiz extends \mod_mootimeter\toolhelper {
      * @param int[] $optionids
      */
     protected function write_response(\stdClass $page, int $userid, array $optionids): void {
+        // Parallel submissions of the same user would both insert their answers without the lock.
+        $lock = self::page_lock_key((int) $page->id);
+        self::with_lock($lock, fn() => $this->write_response_locked($page, $userid, $optionids));
+
+        $this->clear_caches($page->id);
+        $this->update_completion((int) $page->instance, $userid);
+    }
+
+    /**
+     * Write the answers of a user, the caller holds the answer lock of the user.
+     *
+     * @param \stdClass $page
+     * @param int $userid
+     * @param int[] $optionids
+     */
+    protected function write_response_locked(\stdClass $page, int $userid, array $optionids): void {
         global $DB;
 
         $table = $this->get_answer_table();
@@ -495,10 +581,6 @@ class quiz extends \mod_mootimeter\toolhelper {
             $DB->delete_records($table, ['id' => $record->id]);
         }
         $transaction->allow_commit();
-
-        $this->clear_caches($page->id);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
-        $this->update_completion((int) $page->instance, $userid);
     }
 
     /**
@@ -532,7 +614,7 @@ class quiz extends \mod_mootimeter\toolhelper {
      */
     public function get_response(\stdClass $page, int $responseid): array {
         foreach ($this->get_responses($page) as $response) {
-            if ($response['id'] === $responseid) {
+            if ($this->export_response_id($page, $response['id']) === $responseid) {
                 return $response;
             }
         }
@@ -635,10 +717,11 @@ class quiz extends \mod_mootimeter\toolhelper {
         // The time of anonymous responses could be matched with the completion times of the participants.
         $anonymous = $this->is_anonymous($page);
         return array_map(fn(array $response): array => [
-            'id' => $response['id'],
+            'id' => $this->export_response_id($page, $response['id']),
             'fullName' => $names[$response['userid']],
             'optionIds' => $response['optionids'],
             'createdAt' => $anonymous ? null : api_util::format_datetime($response['timecreated']),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate($response['timecreated']),
         ], array_values($responses));
     }
 
@@ -656,7 +739,7 @@ class quiz extends \mod_mootimeter\toolhelper {
 
         $options = [];
         if ($available) {
-            $counts = $this->get_answers_grouped($this->get_answer_table(), $page->id, $this->get_answer_column());
+            $counts = $this->get_visible_counts($access);
             foreach ($this->get_answer_options($page->id) as $option) {
                 $options[] = [
                     'id' => (int) $option->id,
@@ -678,9 +761,28 @@ class quiz extends \mod_mootimeter\toolhelper {
         ];
     }
 
+    /**
+     * Count the answers per option the current user may see.
+     *
+     * @param access $access access to the page
+     * @return int[] count by option id
+     */
+    protected function get_visible_counts(access $access): array {
+        $page = $access->get_page();
+        if ($access->get_visible_userids() === null) {
+            return $this->get_answers_grouped($this->get_answer_table(), $page->id, $this->get_answer_column());
+        }
+        $counts = [];
+        $answers = $access->filter_visible($this->get_answers($this->get_answer_table(), $page->id), fn($a) => $a->usermodified);
+        foreach ($answers as $answer) {
+            $counts[(int) $answer->optionid] = ($counts[(int) $answer->optionid] ?? 0) + 1;
+        }
+        return $counts;
+    }
+
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
-        $counts = $this->get_answers_grouped($this->get_answer_table(), $page->id, $this->get_answer_column());
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
+        $counts = $this->get_visible_counts($access);
 
         $summarycolumns = [get_string('csv_answeroption', 'mootimetertool_quiz'), get_string('csv_count', 'mod_mootimeter')];
         if ($this->supports_correct_options()) {
@@ -700,7 +802,7 @@ class quiz extends \mod_mootimeter\toolhelper {
         }
 
         $answers = [];
-        $responses = $this->get_responses($page);
+        $responses = $access->filter_visible($this->get_responses($page), fn(array $response): int => $response['userid']);
         $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');
         $anonymous = $this->is_anonymous($page);
         if ($anonymous) {

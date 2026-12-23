@@ -87,7 +87,7 @@ final class responses_test extends route_testcase {
         $this->assert_problem($this->api('POST', $this->path, ['optionIds' => [$foreignid]]), 422, 'unknownoption');
         $this->assert_problem($this->api('POST', $this->path, ['optionIds' => $this->optionids]), 422, 'toomanyanswers');
         $response = $this->api('POST', $this->path, ['optionIds' => [$this->optionids[0]]], false);
-        $this->assert_problem($response, 403, 'invalidsesskey');
+        $this->assert_invalid_sesskey($response);
 
         $this->assertSame([], (new quiz())->get_responses($this->page));
     }

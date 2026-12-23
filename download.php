@@ -27,6 +27,7 @@ require(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/csvlib.class.php');
 
 use mod_mootimeter\helper;
+use mod_mootimeter\local\access;
 
 $pageid = required_param('pageid', PARAM_INT);
 
@@ -40,7 +41,7 @@ require_capability('mod/mootimeter:moderator', $context);
 $PAGE->set_url(new \core\url('/mod/mootimeter/download.php', ['pageid' => $page->id]));
 
 $question = format_string(helper::get_tool_config($page, 'question'), true, ['context' => $context, 'escape' => false]);
-$sections = helper::get_toolhelper($page->tool)->export_results_csv($page, $context);
+$sections = helper::get_toolhelper($page->tool)->export_results_csv($page, $context, access::for_page($page));
 
 $csv = new csv_export_writer('comma', '"', 'text/csv', true);
 $csv->set_filename(format_string($cm->name, true, ['context' => $context, 'escape' => false]) . '-' .

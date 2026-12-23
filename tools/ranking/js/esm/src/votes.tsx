@@ -25,6 +25,7 @@
 import React from 'react';
 import {put} from '@moodle/lms/mod_mootimeter/lib/api';
 import {useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {plainText} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {PageInfo} from '@moodle/lms/mod_mootimeter/lib/types';
 import {COMPONENT, fill, type Item, type RankingData} from './types';
 
@@ -36,6 +37,17 @@ type VoteButtonsProps = {
     refresh: () => void;
     onProblem: (error: unknown) => void;
 };
+
+/**
+ * Whether the user may not vote for a statement because it is the own one. Moderators may always do so.
+ *
+ * @param {Item} item
+ * @param {RankingData} data
+ * @param {boolean} isModerator
+ * @returns {boolean}
+ */
+export const isOwnBlocked = (item: Item, data: RankingData, isModerator: boolean): boolean =>
+    item.isOwn && !data.allowOwnVotes && !isModerator;
 
 /**
  * The score, if shown, and the buttons to vote a statement up or down. A second click withdraws the vote.
@@ -55,8 +67,7 @@ export function VoteButtons({page, data, item, isModerator, refresh, onProblem}:
             onProblem(error);
         }
     };
-    // Moderators may always vote for their own statements.
-    const ownblocked = item.isOwn && !data.allowOwnVotes && !isModerator;
+    const ownblocked = isOwnBlocked(item, data, isModerator);
     const button = (value: number) => {
         const label = value > 0 ? s.voteup : s.votedown;
         const left = value > 0 ? data.upvotesLeft : data.downvotesLeft;
@@ -66,12 +77,12 @@ export function VoteButtons({page, data, item, isModerator, refresh, onProblem}:
                 type="button"
                 className={`btn btn-sm ${pressed ? 'btn-primary' : 'btn-outline-primary'}`}
                 title={ownblocked ? s.ownitem : label}
-                aria-label={`${label}: ${item.text}`}
+                aria-label={`${label}: ${plainText(item.textHtml)}`}
                 aria-pressed={pressed}
                 disabled={!page.submissionOpen || ownblocked || (!pressed && left === 0)}
                 onClick={() => vote(value)}
             >
-                <i className={`icon fa ${value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'} fa-light`} aria-hidden="true"></i>
+                <i className={`icon fa ${value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'}`} aria-hidden="true"></i>
             </button>
         );
     };

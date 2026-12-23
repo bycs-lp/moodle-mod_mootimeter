@@ -5,4 +5,4 @@
  * @copyright  2026 ISB Bayern
  * @author     Dr. Peter Mayer
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */const t=o=>`mootimetertool_${o.tool}`;export{t as componentOf};
+ */const o=t=>`mootimetertool_${t.tool}`;export{o as componentOf};

@@ -10,20 +10,20 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 import { useEffect, useState } from "react";
-import { requireAsync } from "@moodle/lms/core/amd";
 import config from "@moodle/lms/core/config";
 import { getString } from "@moodle/lms/core/stringUtils";
 import { patch, post, remove } from "@moodle/lms/mod_mootimeter/lib/api";
 import {
   AnonymousModeSetting,
   Divider,
+  IconTextButton,
   Loading,
   Notification,
   NumberSetting,
   TransparentButton
 } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
-import { addToast, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
+import { addToast, confirmDelete, displayError, showModalForm } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import { componentOf } from "./types";
 const VISUALIZATIONS = [
   { id: "pillar", icon: "chart-pillar", string: "visualization_pillar" },
@@ -34,12 +34,19 @@ function OptionEditor(props) {
   const { page, option, supportscorrect, placeholder, deletelabel, correctlabel, onChanged } = props;
   const [text, setText] = useState(option.text);
   const [iscorrect, setIscorrect] = useState(option.isCorrect);
+  const s = useStrings("mootimetertool_quiz", ["deleteoption", "deleteoption_confirm"]);
   const path = `/pages/${page.id}/options/${option.id}`;
+  const labelOf = /* @__PURE__ */ __name((label) => option.text ? `${label}: ${option.text}` : label, "labelOf");
   useEffect(() => setText(option.text), [option.text]);
   useEffect(() => setIscorrect(option.isCorrect), [option.isCorrect]);
   const update = /* @__PURE__ */ __name((body) => {
     patch(componentOf(page), path, body).then(onChanged).catch(displayError);
   }, "update");
+  const removeOption = /* @__PURE__ */ __name(async () => {
+    if (!page.hasAnswers || await confirmDelete(s.deleteoption, s.deleteoption_confirm)) {
+      remove(componentOf(page), path).then(onChanged).catch(displayError);
+    }
+  }, "removeOption");
   return /* @__PURE__ */ jsxDEV("div", { className: "input-with-checkbox-icon", children: [
     supportscorrect && /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-checkbox", children: /* @__PURE__ */ jsxDEV("label", { children: [
       /* @__PURE__ */ jsxDEV(
@@ -47,7 +54,7 @@ function OptionEditor(props) {
         {
           type: "checkbox",
           className: "mootimeter-checkbox-switch",
-          "aria-label": correctlabel,
+          "aria-label": labelOf(correctlabel),
           checked: iscorrect,
           onChange: (e) => {
             setIscorrect(e.target.checked);
@@ -58,27 +65,27 @@ function OptionEditor(props) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-          lineNumber: 91,
+          lineNumber: 92,
           columnNumber: 25
         },
         this
       ),
-      /* @__PURE__ */ jsxDEV("span", { className: "checkbox-icon-wrapper", children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-check fa-light checkbox-icon", "aria-hidden": "true" }, void 0, false, {
+      /* @__PURE__ */ jsxDEV("span", { className: "checkbox-icon-wrapper", children: /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-check checkbox-icon", "aria-hidden": "true" }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 102,
+        lineNumber: 103,
         columnNumber: 29
       }, this) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 101,
+        lineNumber: 102,
         columnNumber: 25
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 90,
+      lineNumber: 91,
       columnNumber: 21
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 89,
+      lineNumber: 90,
       columnNumber: 17
     }, this),
     /* @__PURE__ */ jsxDEV(
@@ -97,7 +104,7 @@ function OptionEditor(props) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 107,
+        lineNumber: 108,
         columnNumber: 13
       },
       this
@@ -106,63 +113,46 @@ function OptionEditor(props) {
       TransparentButton,
       {
         icon: "fa-close",
-        title: deletelabel,
+        title: labelOf(deletelabel),
         className: "mtmt-remove-answeroption",
-        onClick: () => {
-          remove(componentOf(page), path).then(onChanged).catch(displayError);
-        }
+        onClick: removeOption
       },
       void 0,
       false,
       {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 117,
+        lineNumber: 118,
         columnNumber: 13
       },
       this
     )
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-    lineNumber: 87,
+    lineNumber: 88,
     columnNumber: 9
   }, this);
 }
 __name(OptionEditor, "OptionEditor");
 function ImportOptions({ page, onImported }) {
   const s = useStrings("mootimetertool_quiz", ["import_options", "import_options_submit"]);
-  const openForm = /* @__PURE__ */ __name(async () => {
-    try {
-      const ModalFormClass = await requireAsync("core_form/modalform");
-      const form = new ModalFormClass({
-        formClass: "mootimetertool_quiz\\form\\import_options",
-        args: { pageid: page.id },
-        modalConfig: { title: s.import_options },
-        saveButtonText: s.import_options_submit
-      });
-      form.addEventListener(form.events.FORM_SUBMITTED, async (e) => {
-        addToast(await getString("import_options_success", "mootimetertool_quiz", e.detail.count));
-        onImported();
-      });
-      form.show();
-    } catch (error) {
-      displayError(error);
-    }
-  }, "openForm");
-  return /* @__PURE__ */ jsxDEV("div", { className: "button-icon-with-text", onClick: openForm, children: [
-    /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-file-csv", title: s.import_options, className: "mtmt-import-options" }, void 0, false, {
-      fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 164,
-      columnNumber: 13
-    }, this),
-    /* @__PURE__ */ jsxDEV("p", { children: s.import_options }, void 0, false, {
-      fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 165,
-      columnNumber: 13
-    }, this)
-  ] }, void 0, true, {
+  const imported = /* @__PURE__ */ __name(async (result) => {
+    addToast(await getString("import_options_success", "mootimetertool_quiz", result.count));
+    onImported();
+  }, "imported");
+  const openForm = /* @__PURE__ */ __name(() => showModalForm(
+    "mootimetertool_quiz\\form\\import_options",
+    { pageid: page.id },
+    s.import_options,
+    (result) => {
+      imported(result).catch(displayError);
+    },
+    null,
+    s.import_options_submit
+  ).catch(displayError), "openForm");
+  return /* @__PURE__ */ jsxDEV(IconTextButton, { icon: "fa-file-csv", text: s.import_options, onClick: openForm, className: "mtmt-import-options" }, void 0, false, {
     fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-    lineNumber: 163,
-    columnNumber: 9
+    lineNumber: 157,
+    columnNumber: 12
   }, this);
 }
 __name(ImportOptions, "ImportOptions");
@@ -184,7 +174,7 @@ function Settings({ page, settingsVersion, refresh }) {
   if (!data) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 193,
+      lineNumber: 183,
       columnNumber: 16
     }, this);
   }
@@ -198,7 +188,7 @@ function Settings({ page, settingsVersion, refresh }) {
   return /* @__PURE__ */ jsxDEV(Fragment, { children: [
     /* @__PURE__ */ jsxDEV("p", { className: "text-bold", children: s.answeroptions }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 208,
+      lineNumber: 198,
       columnNumber: 13
     }, this),
     data.supportsCorrectOptions && /* @__PURE__ */ jsxDEV(
@@ -213,7 +203,7 @@ function Settings({ page, settingsVersion, refresh }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 211,
+        lineNumber: 201,
         columnNumber: 17
       },
       this
@@ -233,44 +223,33 @@ function Settings({ page, settingsVersion, refresh }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 217,
+        lineNumber: 207,
         columnNumber: 21
       },
       this
     )) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 215,
+      lineNumber: 205,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV("div", { className: "button-icon-with-text", onClick: addOption, children: [
-      /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-plus", title: s.add_question_option }, void 0, false, {
-        fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 231,
-        columnNumber: 17
-      }, this),
-      /* @__PURE__ */ jsxDEV("p", { children: s.add_question_option }, void 0, false, {
-        fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 232,
-        columnNumber: 17
-      }, this)
-    ] }, void 0, true, {
+    /* @__PURE__ */ jsxDEV(IconTextButton, { icon: "fa-plus", text: s.add_question_option, onClick: addOption }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 230,
+      lineNumber: 220,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(ImportOptions, { page, onImported: refresh }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 234,
+      lineNumber: 221,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(Divider, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 236,
+      lineNumber: 223,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("p", { className: "text-bold", children: s.visualization }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 238,
+      lineNumber: 225,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-visualization-options-wrapper", children: VISUALIZATIONS.map((visualization) => /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-settings-visualization-option", children: /* @__PURE__ */ jsxDEV(
@@ -294,7 +273,7 @@ function Settings({ page, settingsVersion, refresh }) {
           false,
           {
             fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-            lineNumber: 251,
+            lineNumber: 238,
             columnNumber: 29
           },
           this
@@ -304,27 +283,27 @@ function Settings({ page, settingsVersion, refresh }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 242,
+        lineNumber: 229,
         columnNumber: 25
       },
       this
     ) }, visualization.id, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 241,
+      lineNumber: 228,
       columnNumber: 21
     }, this)) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 239,
+      lineNumber: 226,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(Divider, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 262,
+      lineNumber: 249,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("p", { className: "text-bold", children: c.settings }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 264,
+      lineNumber: 251,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(
@@ -338,19 +317,19 @@ function Settings({ page, settingsVersion, refresh }) {
       false,
       {
         fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-        lineNumber: 265,
+        lineNumber: 252,
         columnNumber: 13
       },
       this
     ),
     /* @__PURE__ */ jsxDEV(AnonymousModeSetting, { page, onStored: refresh }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-      lineNumber: 270,
+      lineNumber: 257,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/quiz/js/esm/src/settings.tsx",
-    lineNumber: 207,
+    lineNumber: 197,
     columnNumber: 9
   }, this);
 }

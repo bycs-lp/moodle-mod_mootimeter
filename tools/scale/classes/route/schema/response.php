@@ -40,6 +40,7 @@ class response extends schema_object implements referenced_object {
             'fullName' => new field(param::TEXT, 'Name of the participant, a placeholder in the anonymous mode.'),
             'values' => new list_of(new rating(), 'The ratings.'),
             'createdAt' => new field(param::RAW, 'Time of the submission, null in the anonymous mode.', format: 'date-time'),
+            'createdAtText' => new field(param::TEXT, 'The time formatted for the current user, null in the anonymous mode.'),
         ]);
     }
 }

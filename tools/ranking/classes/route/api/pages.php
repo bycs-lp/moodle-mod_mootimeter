@@ -77,6 +77,8 @@ class pages {
         \stdClass $mootimeterpage,
     ): payload_response {
         $access = access::for_tool_page($mootimeterpage, 'ranking');
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: (new ranking())->export_page_data($access),
             request: $request,
@@ -97,7 +99,10 @@ class pages {
         title: 'Change the settings of a page',
         description: 'Only the given settings are changed. The method, the source and the phase can not be changed once '
             . 'rankings exist.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -124,6 +129,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -142,8 +148,11 @@ class pages {
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
 
-        $ranking->update_settings($mootimeterpage, api_util::get_body($request));
+        $settings = api_util::get_body($request);
+        api_util::change_page($request, $mootimeterpage, fn() => $ranking->update_settings($mootimeterpage, $settings));
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: $ranking->export_page_data($access),
             request: $request,
@@ -166,7 +175,10 @@ class pages {
         description: 'Statements with an id are kept and changed, the others are created, statements missing in the list '
             . 'are deleted. With the correct order, the order of the list is the solution. Once rankings exist, only the '
             . 'texts can be changed.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -184,6 +196,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -203,8 +216,21 @@ class pages {
         $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
 
-        $ranking->replace_items($mootimeterpage, (array) (api_util::get_body($request)['items'] ?? []));
+        $items = api_util::get_required_list($request, 'items');
+        api_util::change_page($request, $mootimeterpage, function () use ($ranking, $mootimeterpage, $access, $items): void {
+            // Checked under the lock: a suggestion of a group the moderator can not see would be deleted by the replacement.
+            if (count($ranking->get_visible_items($mootimeterpage, $access)) !== count($ranking->get_items($mootimeterpage))) {
+                throw new \mod_mootimeter\exception\forbidden_exception(
+                    'nopermissions',
+                    'error',
+                    get_capability_string('moodle/site:accessallgroups')
+                );
+            }
+            $ranking->replace_items($mootimeterpage, $items);
+        });
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: $ranking->export_page_data($access),
             request: $request,

@@ -49,10 +49,16 @@ class restore_mootimetertool_ranking_subplugin extends restore_subplugin {
         global $DB, $USER;
 
         $data = (object) $data;
+        if (!empty($data->suggested) && !$this->get_setting_value('userinfo')) {
+            // The suggestions of the participants are user data, the backup may contain them nevertheless.
+            return;
+        }
         $oldid = $data->id;
         $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
         $data->usermodified = $this->get_mappingid('user', $data->usermodified) ?: (empty($data->suggested) ? $USER->id : 0);
-        $this->set_mapping('mootimetertool_ranking_item', $oldid, $DB->insert_record('mootimetertool_ranking_items', $data));
+        // The mapping must use the name of the path element, get_new_parentid() looks the parent up by it.
+        $newid = $DB->insert_record('mootimetertool_ranking_items', $data);
+        $this->set_mapping('ranking_item', $oldid, $newid);
     }
 
     /**
@@ -65,7 +71,7 @@ class restore_mootimetertool_ranking_subplugin extends restore_subplugin {
 
         $data = (object) $data;
         $data->pageid = $this->get_mappingid('mootimeter_page_id', $data->pageid);
-        $data->itemid = $this->get_new_parentid('mootimetertool_ranking_item');
+        $data->itemid = $this->get_new_parentid('ranking_item');
         $data->usermodified = $this->get_mappingid('user', $data->usermodified);
         if ($data->usermodified) {
             $DB->insert_record('mootimetertool_ranking_answers', $data);

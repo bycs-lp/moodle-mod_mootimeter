@@ -45,6 +45,7 @@ class question extends schema_object implements referenced_object {
             'pinned' => new field(param::BOOL, 'Whether the question is shown first.'),
             'fullName' => new field(param::TEXT, 'Name of the author, a placeholder in the anonymous mode.'),
             'createdAt' => new field(param::RAW, 'Time the question was asked, null in the anonymous mode.', format: 'date-time'),
+            'createdAtText' => new field(param::TEXT, 'The time formatted for the current user, null in the anonymous mode.'),
         ]);
     }
 }

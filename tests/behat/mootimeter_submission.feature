@@ -75,7 +75,7 @@ Feature: Control the submission of a mootimeter page
     Given I click on "Show the participation counter to participants" "text"
     And I log out
     When I am on the "Mootimeter 1" "mootimeter activity" page logged in as "student1"
-    Then I should see "0 of 1 active participants answered"
+    Then I should see "0 answered · 1 online now"
     And I should see "1 in the course"
 
   Scenario: The results are published once the submission is closed

@@ -227,6 +227,21 @@ class scale extends \mod_mootimeter\toolhelper {
      * @throws validation_exception
      */
     public function submit_response(\stdClass $page, array $values): array {
+        // Statements or options deleted at the same time must not invalidate the checked submission.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): array => $this->submit_response_locked($page, $values),
+        );
+    }
+
+    /**
+     * Validate and store a submission, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param array $values
+     * @return array the stored response
+     */
+    protected function submit_response_locked(\stdClass $page, array $values): array {
         global $USER;
 
         $this->require_submission_open($page);
@@ -275,7 +290,12 @@ class scale extends \mod_mootimeter\toolhelper {
      */
     public function get_responses(\stdClass $page): array {
         $responses = [];
+        $statements = $this->get_statements($page);
         foreach ($this->get_answers('mootimetertool_scale_answers', $page->id) as $answer) {
+            if (!isset($statements[$answer->statementid])) {
+                // The statement has been deleted while the rating was submitted.
+                continue;
+            }
             $userid = (int) $answer->usermodified;
             $responses[$userid] ??= [
                 'id' => (int) $answer->id,
@@ -298,7 +318,7 @@ class scale extends \mod_mootimeter\toolhelper {
      */
     public function get_response(\stdClass $page, int $responseid): array {
         foreach ($this->get_responses($page) as $response) {
-            if ($response['id'] === $responseid) {
+            if ($this->export_response_id($page, $response['id']) === $responseid) {
                 return $response;
             }
         }
@@ -327,7 +347,7 @@ class scale extends \mod_mootimeter\toolhelper {
         // The time of anonymous ratings could be matched with the completion times of the participants.
         $anonymous = $this->is_anonymous($page);
         return array_map(fn(array $response): array => [
-            'id' => $response['id'],
+            'id' => $this->export_response_id($page, $response['id']),
             'fullName' => $names[$response['userid']],
             'values' => array_map(
                 fn(int $statementid, int $value): array => ['statementId' => $statementid, 'value' => $value],
@@ -335,6 +355,7 @@ class scale extends \mod_mootimeter\toolhelper {
                 array_values($response['values'])
             ),
             'createdAt' => $anonymous ? null : api_util::format_datetime($response['timecreated']),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate($response['timecreated']),
         ], array_values($responses));
     }
 
@@ -422,13 +443,20 @@ class scale extends \mod_mootimeter\toolhelper {
      * Get the statistics of all statements of a page.
      *
      * @param \stdClass $page
+     * @param access|null $access counts only the ratings the user may see, null for all ratings, e.g. for the CSV export
      * @return array[] keyed by statement id, see {@see self::calculate_statistics()}
      */
-    protected function get_statistics(\stdClass $page): array {
+    protected function get_statistics(\stdClass $page, ?access $access = null): array {
         [$min, $max] = $this->get_range($page);
         $values = array_fill_keys(array_keys($this->get_statements($page)), []);
-        foreach ($this->get_answers('mootimetertool_scale_answers', $page->id) as $answer) {
-            $values[(int) $answer->statementid][] = (int) $answer->value;
+        $answers = $this->get_answers('mootimetertool_scale_answers', $page->id);
+        if ($access) {
+            $answers = $access->filter_visible($answers, fn(\stdClass $answer): int => (int) $answer->usermodified);
+        }
+        foreach ($answers as $answer) {
+            if (isset($values[(int) $answer->statementid])) {
+                $values[(int) $answer->statementid][] = (int) $answer->value;
+            }
         }
         return array_map(fn(array $ratings): array => self::calculate_statistics($ratings, $min, $max), $values);
     }
@@ -444,7 +472,7 @@ class scale extends \mod_mootimeter\toolhelper {
         $available = $this->can_view_results($page, $access->ismoderator);
         $statements = [];
         if ($available) {
-            $statistics = $this->get_statistics($page);
+            $statistics = $this->get_statistics($page, $access);
             foreach ($this->get_statements($page) as $statement) {
                 $statements[] = ['id' => (int) $statement->id, 'label' => format_string((string) $statement->text, true, [
                     'context' => $access->context,
@@ -457,9 +485,9 @@ class scale extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
         [$min, $max] = $this->get_range($page);
-        $statistics = $this->get_statistics($page);
+        $statistics = $this->get_statistics($page, $access);
         $texts = [];
         $summary = [];
         foreach ($this->get_statements($page) as $statement) {
@@ -469,7 +497,7 @@ class scale extends \mod_mootimeter\toolhelper {
             $summary[] = array_merge([$text, $row['count'], $row['mean'] ?? '', $row['median'] ?? ''], $row['counts']);
         }
 
-        $responses = $this->get_responses($page);
+        $responses = $access->filter_visible($this->get_responses($page), fn(array $response): int => $response['userid']);
         $anonymous = $this->is_anonymous($page);
         if ($anonymous) {
             $responses = $this->order_anonymously($page, $responses, fn(array $response): int => $response['userid']);

@@ -55,6 +55,7 @@ export type QuizResponse = {
     fullName: string;
     optionIds: number[];
     createdAt: string | null;
+    createdAtText: string | null;
 };
 
 /**

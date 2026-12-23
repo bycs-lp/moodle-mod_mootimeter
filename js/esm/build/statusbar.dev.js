@@ -23,9 +23,9 @@ const formatDuration = /* @__PURE__ */ __name((seconds) => {
   const rest = String(seconds % 60).padStart(2, "0");
   return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }, "formatDuration");
-function Countdown({ closesAt, serverOffset, onExpired }) {
+function Countdown({ closesAt, serverOffset, submissionOpen, onExpired }) {
   const s = useStrings("mod_mootimeter", ["countdown", "countdown_ended", "countdown_remaining"]);
-  const remaining = useCountdown(closesAt, serverOffset, onExpired);
+  const remaining = useCountdown(closesAt, serverOffset, submissionOpen, onExpired);
   if (remaining === null) {
     return null;
   }
@@ -34,29 +34,29 @@ function Countdown({ closesAt, serverOffset, onExpired }) {
     announcement = remaining === 0 ? s.countdown_ended : fill(s.countdown_remaining, formatDuration(remaining));
   }
   return /* @__PURE__ */ jsxDEV("div", { className: `mootimeter-countdown${remaining <= 10 ? " mootimeter-countdown-ending" : ""}`, children: [
-    /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-clock-o fa-light", "aria-hidden": "true" }, void 0, false, {
-      fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-      lineNumber: 85,
-      columnNumber: 13
-    }, this),
-    /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", children: s.countdown }, void 0, false, {
+    /* @__PURE__ */ jsxDEV("i", { className: "icon fa fa-clock-o", "aria-hidden": "true" }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
       lineNumber: 86,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV("span", { "aria-hidden": "true", children: formatDuration(remaining) }, void 0, false, {
+    /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", children: s.countdown }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
       lineNumber: 87,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", "aria-live": "polite", children: announcement }, void 0, false, {
+    /* @__PURE__ */ jsxDEV("span", { "aria-hidden": "true", children: formatDuration(remaining) }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
       lineNumber: 88,
+      columnNumber: 13
+    }, this),
+    /* @__PURE__ */ jsxDEV("span", { className: "visually-hidden", "aria-live": "polite", children: announcement }, void 0, false, {
+      fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
+      lineNumber: 89,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-    lineNumber: 84,
+    lineNumber: 85,
     columnNumber: 9
   }, this);
 }
@@ -70,9 +70,9 @@ function ParticipationCounter({ participation, groups, allowAllGroups, onGroup }
   ]);
   const c = useStrings("core", ["allparticipants", "group"]);
   const { answered, active, enrolled, groupId } = participation;
-  const percent = active ? Math.min(100, Math.round(answered / active * 100)) : 0;
+  const percent = enrolled ? Math.min(100, Math.round(answered / enrolled * 100)) : 0;
   const options = [...allowAllGroups ? [{ id: 0, name: c.allparticipants }] : [], ...groups];
-  return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-participation", role: "status", "aria-label": s.participation, children: [
+  return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-participation", role: "group", "aria-label": s.participation, children: [
     options.length > 1 && /* @__PURE__ */ jsxDEV(
       "select",
       {
@@ -82,7 +82,7 @@ function ParticipationCounter({ participation, groups, allowAllGroups, onGroup }
         onChange: (e) => onGroup(Number(e.target.value)),
         children: options.map((option) => /* @__PURE__ */ jsxDEV("option", { value: option.id, children: option.name }, option.id, false, {
           fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-          lineNumber: 124,
+          lineNumber: 127,
           columnNumber: 46
         }, this))
       },
@@ -90,36 +90,42 @@ function ParticipationCounter({ participation, groups, allowAllGroups, onGroup }
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-        lineNumber: 118,
+        lineNumber: 121,
         columnNumber: 17
       },
       this
     ),
-    /* @__PURE__ */ jsxDEV("span", { children: fill(s.participation_answered, { answered, active }) }, void 0, false, {
-      fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-      lineNumber: 127,
-      columnNumber: 13
-    }, this),
-    /* @__PURE__ */ jsxDEV("span", { className: "mootimeter-participation-enrolled", children: [
-      "\xB7 ",
-      fill(groupId ? s.participation_enrolled_group : s.participation_enrolled, enrolled)
+    /* @__PURE__ */ jsxDEV("span", { "data-region": "participation", children: [
+      /* @__PURE__ */ jsxDEV("span", { children: fill(s.participation_answered, { answered, active }) }, void 0, false, {
+        fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
+        lineNumber: 131,
+        columnNumber: 17
+      }, this),
+      /* @__PURE__ */ jsxDEV("span", { className: "mootimeter-participation-enrolled", children: [
+        " \xB7 ",
+        fill(groupId ? s.participation_enrolled_group : s.participation_enrolled, enrolled)
+      ] }, void 0, true, {
+        fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
+        lineNumber: 132,
+        columnNumber: 17
+      }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-      lineNumber: 128,
+      lineNumber: 130,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("div", { className: "progress mootimeter-participation-progress", "aria-hidden": "true", children: /* @__PURE__ */ jsxDEV("div", { className: "progress-bar", style: { width: `${percent}%` } }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-      lineNumber: 132,
+      lineNumber: 137,
       columnNumber: 17
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-      lineNumber: 131,
+      lineNumber: 136,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-    lineNumber: 116,
+    lineNumber: 119,
     columnNumber: 9
   }, this);
 }
@@ -134,11 +140,23 @@ function StatusBar(props) {
     return null;
   }
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-statusbar", children: [
-    /* @__PURE__ */ jsxDEV(Countdown, { closesAt: page.closesAt, serverOffset, onExpired }, void 0, false, {
-      fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-      lineNumber: 171,
-      columnNumber: 13
-    }, this),
+    /* @__PURE__ */ jsxDEV(
+      Countdown,
+      {
+        closesAt: page.closesAt,
+        serverOffset,
+        submissionOpen: page.submissionOpen,
+        onExpired
+      },
+      void 0,
+      false,
+      {
+        fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
+        lineNumber: 176,
+        columnNumber: 13
+      },
+      this
+    ),
     showcounter && participation && /* @__PURE__ */ jsxDEV(
       ParticipationCounter,
       {
@@ -151,19 +169,19 @@ function StatusBar(props) {
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-        lineNumber: 173,
+        lineNumber: 183,
         columnNumber: 17
       },
       this
     ),
     withoutgroup && /* @__PURE__ */ jsxDEV("span", { className: "mootimeter-participation", children: s.participation_nogroup }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-      lineNumber: 180,
+      lineNumber: 190,
       columnNumber: 30
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/statusbar.tsx",
-    lineNumber: 170,
+    lineNumber: 175,
     columnNumber: 9
   }, this);
 }

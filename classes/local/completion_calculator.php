@@ -22,7 +22,9 @@ use mod_mootimeter\helper;
  * Progress of a participant in a mootimeter activity, the base of the custom completion rules.
  *
  * Only pages visible to participants and of tools with answers count. Anonymous pages do not count as correctly
- * answered, so the completion does not reveal how a participant answered them.
+ * answered, so the completion does not reveal how a participant answered them. Pages only count as correctly answered
+ * once their submission is closed, otherwise changing the answer until the activity is complete would reveal the
+ * correct answer.
  *
  * @package    mod_mootimeter
  * @copyright  2026 ISB Bayern
@@ -44,7 +46,10 @@ class completion_calculator {
             (new helper())->get_pages($instanceid, true),
             fn(\stdClass $page): bool => helper::get_toolhelper($page->tool)->supports_answers()
         );
+        // The checks below read several settings of every page.
+        helper::preload_tool_configs(array_keys($pages));
         $anonymous = helper::get_tool_configs(array_keys($pages), 'anonymousmode');
+        $helper = new helper();
 
         $bytool = [];
         foreach ($pages as $page) {
@@ -56,7 +61,8 @@ class completion_calculator {
         foreach ($bytool as $tool => $pageids) {
             $toolhelper = helper::get_toolhelper($tool);
             $answered += count($toolhelper->get_answered_pageids($pageids, $userid));
-            $named = array_values(array_filter($pageids, fn(int $pageid): bool => empty($anonymous[$pageid])));
+            $final = fn(int $pageid): bool => empty($anonymous[$pageid]) && !$helper->is_submission_open($pages[$pageid]);
+            $named = array_values(array_filter($pageids, $final));
             $correct += count($toolhelper->get_correct_pageids($named, $userid));
         }
 

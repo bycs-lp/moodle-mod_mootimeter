@@ -119,7 +119,10 @@ class options {
         method: ['POST'],
         title: 'Add an answer option',
         description: 'Every request adds a new option at the end of the list.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -135,6 +138,7 @@ class options {
                 content: [new json_media_type(schema: new \mootimetertool_quiz\route\schema\option())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
         ],
@@ -152,15 +156,15 @@ class options {
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
         $body = api_util::get_body($request);
 
-        $option = static::get_tool()->create_option(
+        $option = api_util::change_page($request, $mootimeterpage, fn() => static::get_tool()->create_option(
             $mootimeterpage,
             (string) ($body['text'] ?? ''),
             !empty($body['isCorrect'])
-        );
+        ));
 
         return api_util::created(
             $request,
-            $response,
+            api_util::with_page_etag($response, $mootimeterpage),
             static::get_tool()->export_option($mootimeterpage, $option, $access),
             [static::class, 'get_option'],
             ['pageId' => $mootimeterpage->id, 'optionId' => $option->id],
@@ -181,7 +185,10 @@ class options {
         description: 'Items with an id keep and change the existing option, items without an id add an option. Options '
             . 'that are not listed are deleted together with the answers selecting them. At most '
             . quiz::MAX_IMPORT_OPTIONS . ' options can be added at once.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -197,6 +204,7 @@ class options {
         responses: [
             new \core\router\response\empty_response(),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\validation_response(),
@@ -213,10 +221,10 @@ class options {
     ): ResponseInterface {
         api_util::require_sesskey($request);
         access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        $items = api_util::get_required_list($request, 'items');
+        api_util::change_page($request, $mootimeterpage, fn() => static::get_tool()->replace_options($mootimeterpage, $items));
 
-        static::get_tool()->replace_options($mootimeterpage, api_util::get_body($request)['items'] ?? []);
-
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 
     /**
@@ -268,7 +276,10 @@ class options {
         method: ['PATCH'],
         title: 'Change an answer option',
         pathtypes: [new path_parameter(name: 'optionId', type: param::INT, description: 'Id of the answer option.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -281,6 +292,7 @@ class options {
         responses: [
             new response(statuscode: 200, content: [new json_media_type(schema: new \mootimetertool_quiz\route\schema\option())]),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
         ],
@@ -299,13 +311,15 @@ class options {
         $tool = static::get_tool();
         $body = api_util::get_body($request);
 
-        $option = $tool->update_option(
+        $option = api_util::change_page($request, $mootimeterpage, fn() => $tool->update_option(
             $mootimeterpage,
             $tool->get_option($mootimeterpage, (int) $request->getAttribute('optionId')),
             array_key_exists('text', $body) ? (string) $body['text'] : null,
             array_key_exists('isCorrect', $body) ? (bool) $body['isCorrect'] : null,
-        );
+        ));
 
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: $tool->export_option($mootimeterpage, $option, $access),
             request: $request,
@@ -327,10 +341,14 @@ class options {
         title: 'Delete an answer option',
         description: 'The answers selecting the option are deleted too.',
         pathtypes: [new path_parameter(name: 'optionId', type: param::INT, description: 'Id of the answer option.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         responses: [
             new \core\router\response\empty_response(),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
         ],
@@ -347,9 +365,13 @@ class options {
         api_util::require_sesskey($request);
         access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
         $tool = static::get_tool();
+        $optionid = (int) $request->getAttribute('optionId');
+        api_util::change_page(
+            $request,
+            $mootimeterpage,
+            fn() => $tool->delete_option($mootimeterpage, $tool->get_option($mootimeterpage, $optionid)),
+        );
 
-        $tool->delete_option($mootimeterpage, $tool->get_option($mootimeterpage, (int) $request->getAttribute('optionId')));
-
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

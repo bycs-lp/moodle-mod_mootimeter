@@ -67,6 +67,11 @@ class info extends \mod_mootimeter\toolhelper {
         $DB->delete_records('mootimetertool_info_contents', ['pageid' => $page->id]);
     }
 
+    #[\Override]
+    public function get_restore_decode_contents(): array {
+        return [['mootimetertool_info_contents', ['content'], 'info_content']];
+    }
+
     /**
      * Get the options of the editor of the content.
      *

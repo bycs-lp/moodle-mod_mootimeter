@@ -190,6 +190,66 @@ class qanda extends \mod_mootimeter\toolhelper {
     }
 
     /**
+     * Get the questions the current user may see: in separate groups only the ones of the own groups.
+     *
+     * @param access $access access to the page
+     * @return \stdClass[] keyed by id
+     */
+    public function get_visible_questions(access $access): array {
+        global $DB;
+
+        $questions = $access->filter_visible(
+            $this->get_questions($access->get_page()),
+            fn(\stdClass $question): int => (int) $question->usermodified
+        );
+        $visible = $access->get_visible_userids();
+        if ($visible === null || !$questions) {
+            return $questions;
+        }
+        // The stored sums contain the votes of all groups, members of a group only count the votes of their groups.
+        [$questionsql, $params] = $DB->get_in_or_equal(array_keys($questions), SQL_PARAMS_NAMED, 'q');
+        [$usersql, $userparams] = $DB->get_in_or_equal($visible, SQL_PARAMS_NAMED, 'u');
+        $votes = $DB->get_records_sql_menu(
+            "SELECT questionid, SUM(weight)
+               FROM {mootimetertool_qanda_votes}
+              WHERE questionid $questionsql AND usermodified $usersql
+           GROUP BY questionid",
+            $params + $userparams
+        );
+        return array_map(
+            fn(\stdClass $question): \stdClass => (object) (['votes' => (int) ($votes[$question->id] ?? 0)] + (array) $question),
+            $questions
+        );
+    }
+
+    /**
+     * Get the id of a question as exported: anonymous pages use public ids, the ids would reveal the order of the
+     * questions and, together with the own question, their authors.
+     *
+     * @param \stdClass $page
+     * @param int $questionid
+     * @return int
+     */
+    public function export_question_id(\stdClass $page, int $questionid): int {
+        return $this->is_anonymous($page) ? $this->get_public_id($page, $questionid, 'qandaquestion') : $questionid;
+    }
+
+    /**
+     * Get the id of a question from an exported id.
+     *
+     * @param \stdClass $page
+     * @param int $id exported id
+     * @param int[] $questionids ids of the questions of the page
+     * @return int the question id, 0 if no question has the id
+     */
+    public function resolve_question_id(\stdClass $page, int $id, array $questionids): int {
+        if ($this->is_anonymous($page)) {
+            return $this->resolve_public_id($page, $id, $questionids, 'qandaquestion');
+        }
+        return in_array($id, array_map('intval', $questionids), true) ? $id : 0;
+    }
+
+    /**
      * Get a question of a page.
      *
      * @param \stdClass $page
@@ -253,27 +313,45 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @throws conflict_exception|validation_exception
      */
     public function submit_question(\stdClass $page, string $text): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->submit_question_locked($page, $text),
+        );
+    }
+
+    /**
+     * See {@see self::submit_question()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param string $text
+     * @return \stdClass the new question
+     * @throws conflict_exception|validation_exception
+     */
+    protected function submit_question_locked(\stdClass $page, string $text): \stdClass {
         global $USER;
 
         $this->require_submission_open($page);
         $text = $this->validate_text($page, $text);
         $limit = $this->get_settings($page)['questionsPerUser'];
-        $own = array_filter(
-            $this->get_questions($page),
-            fn(\stdClass $question): bool => (int) $question->usermodified === (int) $USER->id
-        );
-        if ($limit && count($own) >= $limit) {
-            throw new conflict_exception('toomanyquestions', 'mootimetertool_qanda', $limit);
-        }
 
-        [$questionid] = $this->store_answer('mootimetertool_qanda_questions', [(object) [
-            'pageid' => $page->id,
-            'text' => $text,
-            'status' => self::STATUS_OPEN,
-            'hidden' => 0,
-            'pinned' => 0,
-            'votes' => 0,
-        ]]);
+        // Parallel requests of the same user must not exceed the limit.
+        $lock = self::page_lock_key((int) $page->id);
+        $questionid = self::with_lock($lock, function () use ($USER, $page, $text, $limit): int {
+            global $DB;
+            $own = $DB->count_records('mootimetertool_qanda_questions', ['pageid' => $page->id, 'usermodified' => $USER->id]);
+            if ($limit && $own >= $limit) {
+                throw new conflict_exception('toomanyquestions', 'mootimetertool_qanda', $limit);
+            }
+            return $this->store_answer('mootimetertool_qanda_questions', [(object) [
+                'pageid' => $page->id,
+                'text' => $text,
+                'status' => self::STATUS_OPEN,
+                'hidden' => 0,
+                'pinned' => 0,
+                'votes' => 0,
+            ]])[0];
+        });
         return $this->get_question($page, (int) $questionid);
     }
 
@@ -288,8 +366,28 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @throws conflict_exception|validation_exception
      */
     public function vote(\stdClass $page, \stdClass $question, int $weight, bool $ismoderator = false): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->vote_locked($page, $question, $weight, $ismoderator),
+        );
+    }
+
+    /**
+     * See {@see self::vote()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $question
+     * @param int $weight 0 to withdraw the votes
+     * @param bool $ismoderator moderators may always vote for their own questions
+     * @return \stdClass the question with the new number of votes
+     * @throws conflict_exception|validation_exception
+     */
+    protected function vote_locked(\stdClass $page, \stdClass $question, int $weight, bool $ismoderator = false): \stdClass {
         global $DB, $USER;
 
+        // The question may have been changed or deleted while the request waited for the lock.
+        $question = $this->get_question($page, (int) $question->id);
         $this->require_submission_open($page);
         $settings = $this->get_settings($page);
         if ($weight < 0 || $weight > $settings['votesPerQuestion']) {
@@ -307,11 +405,32 @@ class qanda extends \mod_mootimeter\toolhelper {
             throw new conflict_exception('questionclosed', 'mootimetertool_qanda');
         }
 
+        // Parallel votes of the same user must neither exceed the budget nor insert the vote twice.
+        $lock = self::page_lock_key((int) $page->id);
+        self::with_lock($lock, fn() => $this->store_vote($page, $question, $weight, $settings['votesPerUser']));
+
+        $this->clear_caches((int) $page->id);
+        $this->update_completion((int) $page->instance, (int) $USER->id);
+        return $this->get_question($page, (int) $question->id);
+    }
+
+    /**
+     * Store the votes of the current user for a question, the caller holds the answer lock of the user.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $question
+     * @param int $weight
+     * @param int $budget votes per user, 0 for unlimited
+     * @throws conflict_exception if the user has no votes left
+     */
+    protected function store_vote(\stdClass $page, \stdClass $question, int $weight, int $budget): void {
+        global $DB, $USER;
+
         $votes = $this->get_user_votes($page, (int) $USER->id);
         $current = $votes[$question->id] ?? 0;
         $others = array_sum($votes) - $current;
         // Reducing the votes is always possible, also if the budget has been lowered meanwhile.
-        if ($settings['votesPerUser'] && $weight > $current && $others + $weight > $settings['votesPerUser']) {
+        if ($budget && $weight > $current && $others + $weight > $budget) {
             throw new conflict_exception('novotesleft', 'mootimetertool_qanda');
         }
 
@@ -336,11 +455,6 @@ class qanda extends \mod_mootimeter\toolhelper {
         }
         $this->recount_votes([(int) $question->id]);
         $transaction->allow_commit();
-
-        $this->clear_caches((int) $page->id);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
-        $this->update_completion((int) $page->instance, (int) $USER->id);
-        return $this->get_question($page, (int) $question->id);
     }
 
     /**
@@ -372,6 +486,23 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @throws validation_exception
      */
     public function update_question(\stdClass $page, \stdClass $question, array $changes): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->update_question_locked($page, $question, $changes),
+        );
+    }
+
+    /**
+     * See {@see self::update_question()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $question
+     * @param array $changes with the optional keys text, answered, hidden and pinned
+     * @return \stdClass the changed question
+     * @throws validation_exception
+     */
+    protected function update_question_locked(\stdClass $page, \stdClass $question, array $changes): \stdClass {
         global $DB;
 
         $record = (object) ['id' => $question->id, 'timemodified' => self::now()];
@@ -400,6 +531,22 @@ class qanda extends \mod_mootimeter\toolhelper {
      * @param \stdClass $question
      */
     public function delete_question(\stdClass $page, \stdClass $question): void {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        self::with_lock(
+            self::page_lock_key((int) $page->id),
+            function () use ($page, $question): void {
+                $this->delete_question_locked($page, $question);
+            },
+        );
+    }
+
+    /**
+     * See {@see self::delete_question()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param \stdClass $question
+     */
+    protected function delete_question_locked(\stdClass $page, \stdClass $question): void {
         global $DB;
 
         $transaction = $DB->start_delegated_transaction();
@@ -457,7 +604,7 @@ class qanda extends \mod_mootimeter\toolhelper {
         // The time of anonymous questions could be matched with the completion times of the participants.
         $anonymous = $this->is_anonymous($page);
         return array_map(fn(\stdClass $question): array => [
-            'id' => (int) $question->id,
+            'id' => $this->export_question_id($page, (int) $question->id),
             'text' => (string) $question->text,
             'votes' => (int) $question->votes,
             'myWeight' => $votes[$question->id] ?? 0,
@@ -467,6 +614,7 @@ class qanda extends \mod_mootimeter\toolhelper {
             'pinned' => !empty($question->pinned),
             'fullName' => $names[(int) $question->usermodified],
             'createdAt' => $anonymous ? null : api_util::format_datetime((int) $question->timecreated),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate((int) $question->timecreated),
         ], array_values($questions));
     }
 
@@ -507,7 +655,10 @@ class qanda extends \mod_mootimeter\toolhelper {
         $available = $this->can_view_results($page, $access->ismoderator);
         $questions = [];
         if ($available) {
-            $visible = array_filter($this->get_questions($page), fn(\stdClass $question): bool => empty($question->hidden));
+            $visible = array_filter(
+                $this->get_visible_questions($access),
+                fn(\stdClass $question): bool => empty($question->hidden)
+            );
             $sorted = $this->sort_questions($page, $visible, self::ORDER_TOP);
             $questions = $this->export_questions($access, array_slice($sorted, 0, $limit));
         }
@@ -515,8 +666,8 @@ class qanda extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
-        $questions = $this->sort_questions($page, $this->get_questions($page), self::ORDER_TOP);
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
+        $questions = $this->sort_questions($page, $this->get_visible_questions($access), self::ORDER_TOP);
         $names = $this->get_participant_names($page, array_map(fn(\stdClass $q): int => (int) $q->usermodified, $questions));
         $anonymous = $this->is_anonymous($page);
         $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');

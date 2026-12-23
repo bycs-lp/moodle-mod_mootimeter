@@ -87,6 +87,8 @@ class pages {
         \stdClass $mootimeterpage,
     ): payload_response {
         $access = access::for_tool_page($mootimeterpage, static::TOOL);
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: static::get_tool()->export_page_data($access),
             request: $request,
@@ -106,7 +108,10 @@ class pages {
         method: ['PATCH'],
         title: 'Change the settings of a page',
         description: 'Only the given settings are changed. Showing the correction closes the answering.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -127,6 +132,7 @@ class pages {
                 content: [new json_media_type(schema: new \mootimetertool_quiz\route\schema\page_data())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\validation_response(),
@@ -143,9 +149,14 @@ class pages {
     ): payload_response {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        api_util::change_page(
+            $request,
+            $mootimeterpage,
+            fn() => static::get_tool()->update_settings($mootimeterpage, api_util::get_body($request)),
+        );
 
-        static::get_tool()->update_settings($mootimeterpage, api_util::get_body($request));
-
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
         return new payload_response(
             payload: static::get_tool()->export_page_data($access),
             request: $request,

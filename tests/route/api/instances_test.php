@@ -128,7 +128,7 @@ final class instances_test extends route_testcase {
 
         $this->setUser($this->teacher);
         $this->assert_problem($this->api('POST', $path, ['tool' => 'unknown']), 422, 'unknowntool');
-        $this->assert_problem($this->api('POST', $path, ['tool' => 'quiz'], false), 403, 'invalidsesskey');
+        $this->assert_invalid_sesskey($this->api('POST', $path, ['tool' => 'quiz'], false));
 
         $this->setUser($this->student);
         $this->assert_problem($this->api('POST', $path, ['tool' => 'quiz']), 403, 'nopermissions');
@@ -148,7 +148,8 @@ final class instances_test extends route_testcase {
         $this->setUser($this->student);
         $before = $this->payload($this->api('GET', $path . '?pageid=' . $page->id));
         $this->assertGreaterThan(0, $before['pageList']);
-        $this->assertGreaterThan(0, $before['answers']);
+        // Without answers the page has no revision of its answers yet.
+        $this->assertSame(0, $before['answers']);
 
         $clock->bump();
         (new \mootimetertool_wordcloud\wordcloud())->submit_answer($page, 'Answer');
@@ -163,21 +164,27 @@ final class instances_test extends route_testcase {
     }
 
     /**
-     * The first participant who shows the page starts its default countdown, moderators do not.
+     * Polling does not change data: the default countdown is started by the first view of a participant.
      */
-    public function test_get_updates_starts_default_countdown(): void {
+    public function test_view_starts_default_countdown(): void {
         $this->mock_clock_with_frozen(1000);
         $page = $this->create_page('wordcloud');
         $this->setAdminUser();
         (new helper())->set_default_countdown($page, 120);
-        $path = '/instances/' . $this->mootimeter->cmid . '/updates?pageid=' . $page->id;
+
+        $this->setUser($this->student);
+        $this->assert_valid_response($this->api('GET', '/instances/' . $this->mootimeter->cmid . '/updates?pageid=' . $page->id));
+        $this->assertSame(0, (new helper())->get_countdown_end($page));
 
         $this->setUser($this->teacher);
-        $this->assert_valid_response($this->api('GET', $path));
+        $this->assertTrue($this->payload($this->api('POST', '/pages/' . $page->id . '/views'))['countdownArmed']);
         $this->assertSame(0, (new helper())->get_countdown_end($page));
 
         $this->setUser($this->student);
-        $this->assert_valid_response($this->api('GET', $path));
+        $this->assert_invalid_sesskey($this->api('POST', '/pages/' . $page->id . '/views', null, false));
+        $response = $this->api('POST', '/pages/' . $page->id . '/views');
+        $this->assert_valid_response($response);
+        $this->assertFalse($this->payload($response)['countdownArmed']);
         $this->assertSame(1120, (new helper())->get_countdown_end($page));
     }
 

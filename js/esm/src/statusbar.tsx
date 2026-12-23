@@ -59,6 +59,7 @@ export const formatDuration = (seconds: number): string => {
 type CountdownProps = {
     closesAt: string | null;
     serverOffset: number;
+    submissionOpen: boolean;
     onExpired: () => void;
 };
 
@@ -68,9 +69,9 @@ type CountdownProps = {
  * @param {CountdownProps} props
  * @returns {React.JSX.Element|null}
  */
-function Countdown({closesAt, serverOffset, onExpired}: CountdownProps): React.JSX.Element | null {
+function Countdown({closesAt, serverOffset, submissionOpen, onExpired}: CountdownProps): React.JSX.Element | null {
     const s = useStrings('mod_mootimeter', ['countdown', 'countdown_ended', 'countdown_remaining']);
-    const remaining = useCountdown(closesAt, serverOffset, onExpired);
+    const remaining = useCountdown(closesAt, serverOffset, submissionOpen, onExpired);
 
     if (remaining === null) {
         return null;
@@ -82,7 +83,7 @@ function Countdown({closesAt, serverOffset, onExpired}: CountdownProps): React.J
 
     return (
         <div className={`mootimeter-countdown${remaining <= 10 ? ' mootimeter-countdown-ending' : ''}`}>
-            <i className="icon fa fa-clock-o fa-light" aria-hidden="true"></i>
+            <i className="icon fa fa-clock-o" aria-hidden="true"></i>
             <span className="visually-hidden">{s.countdown}</span>
             <span aria-hidden="true">{formatDuration(remaining)}</span>
             <span className="visually-hidden" aria-live="polite">{announcement}</span>
@@ -98,7 +99,8 @@ type CounterProps = {
 };
 
 /**
- * Live counter of the participants who answered, with the choice of the group.
+ * Live counter of the participants who answered, with the choice of the group. It changes with every answer, so screen
+ * readers do not announce it.
  *
  * @param {CounterProps} props
  * @returns {React.JSX.Element}
@@ -109,11 +111,12 @@ function ParticipationCounter({participation, groups, allowAllGroups, onGroup}: 
     ]);
     const c = useStrings('core', ['allparticipants', 'group']);
     const {answered, active, enrolled, groupId} = participation;
-    const percent = active ? Math.min(100, Math.round((answered / active) * 100)) : 0;
+    // Participants who answered and left count as well, so the share refers to all possible participants.
+    const percent = enrolled ? Math.min(100, Math.round((answered / enrolled) * 100)) : 0;
     const options = [...(allowAllGroups ? [{id: 0, name: c.allparticipants}] : []), ...groups];
 
     return (
-        <div className="mootimeter-participation" role="status" aria-label={s.participation}>
+        <div className="mootimeter-participation" role="group" aria-label={s.participation}>
             {options.length > 1 && (
                 <select
                     className="form-select form-select-sm w-auto"
@@ -124,9 +127,11 @@ function ParticipationCounter({participation, groups, allowAllGroups, onGroup}: 
                     {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
                 </select>
             )}
-            <span>{fill(s.participation_answered, {answered, active})}</span>
-            <span className="mootimeter-participation-enrolled">
-                · {fill(groupId ? s.participation_enrolled_group : s.participation_enrolled, enrolled)}
+            <span data-region="participation">
+                <span>{fill(s.participation_answered, {answered, active})}</span>
+                <span className="mootimeter-participation-enrolled">
+                    {' · '}{fill(groupId ? s.participation_enrolled_group : s.participation_enrolled, enrolled)}
+                </span>
             </span>
             <div className="progress mootimeter-participation-progress" aria-hidden="true">
                 <div className="progress-bar" style={{width: `${percent}%`}}></div>
@@ -168,7 +173,12 @@ export default function StatusBar(props: StatusBarProps): React.JSX.Element | nu
     }
     return (
         <div className="mootimeter-statusbar">
-            <Countdown closesAt={page.closesAt} serverOffset={serverOffset} onExpired={onExpired} />
+            <Countdown
+                closesAt={page.closesAt}
+                serverOffset={serverOffset}
+                submissionOpen={page.submissionOpen}
+                onExpired={onExpired}
+            />
             {showcounter && participation && (
                 <ParticipationCounter
                     participation={participation}

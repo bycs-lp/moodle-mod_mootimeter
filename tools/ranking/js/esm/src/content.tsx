@@ -23,21 +23,42 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ApiError, post, remove} from '@moodle/lms/mod_mootimeter/lib/api';
-import {Loading, Notification, QuestionHeader} from '@moodle/lms/mod_mootimeter/lib/components';
-import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
-import {addToast, confirmDelete, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
+import {
+    AnonymityHint, FormattedHtml, Loading, Notification, QuestionHeader, SubmitButton,
+} from '@moodle/lms/mod_mootimeter/lib/components';
+import {useFocusFallback, useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {addToast, confirmDelete, displayError, plainText} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import Manage, {ManageActions} from './manage';
 import {PhaseToggle} from './phase';
 import Sortable from './sortable';
-import {COMPONENT, fill, type Item, type RankingData} from './types';
-import {VoteButtons, VotesLeft} from './votes';
+import {COMPONENT, fill, MAX_LENGTH, type Item, type RankingData} from './types';
+import {isOwnBlocked, VoteButtons, VotesLeft} from './votes';
 
 type PhaseProps = ToolViewProps & {
     data: RankingData;
     onProblem: (error: unknown) => void;
+    // Whether a submission is being sent.
+    busy: boolean;
+    // Send a submission unless one is being sent, resolves to whether it succeeded.
+    send: (request: () => Promise<unknown>) => Promise<boolean>;
+};
+
+/**
+ * Keep the order the participant arranged when the statements are reloaded: known statements keep their place and get
+ * the new texts, new statements are added at the end.
+ *
+ * @param {Item[]} current the order of the participant
+ * @param {Item[]} items the reloaded statements
+ * @returns {Item[]}
+ */
+const keepOrder = (current: Item[], items: Item[]): Item[] => {
+    const byid = new Map(items.map((item) => [item.id, item]));
+    const kept = current.filter((item) => byid.has(item.id)).map((item) => byid.get(item.id) as Item);
+    const keptids = new Set(kept.map((item) => item.id));
+    return [...kept, ...items.filter((item) => !keptids.has(item.id))];
 };
 
 /**
@@ -46,20 +67,16 @@ type PhaseProps = ToolViewProps & {
  * @param {PhaseProps} props
  * @returns {React.JSX.Element}
  */
-function Collect({page, data, refresh, onProblem}: PhaseProps): React.JSX.Element {
+function Collect({page, data, isModerator, refresh, busy, send}: PhaseProps): React.JSX.Element {
     const s = useStrings(COMPONENT, ['suggest', 'suggestitem', 'suggestionsleft', 'noitems', 'collecting', 'deleteitem',
         'deleteitem_confirm']);
     const [text, setText] = useState('');
 
     const suggest = async(e: React.FormEvent) => {
         e.preventDefault();
-        try {
-            await post(COMPONENT, `/pages/${page.id}/items`, {text});
+        if (await send(() => post(COMPONENT, `/pages/${page.id}/items`, {text}))) {
             setText('');
-            onProblem(null);
             refresh();
-        } catch (error) {
-            onProblem(error);
         }
     };
     const removeItem = async(item: Item) => {
@@ -68,6 +85,7 @@ function Collect({page, data, refresh, onProblem}: PhaseProps): React.JSX.Elemen
         }
     };
     const cansuggest = page.submissionOpen && (data.suggestionsLeft === null || data.suggestionsLeft > 0);
+    const list = useFocusFallback<HTMLUListElement>(cansuggest);
 
     return (
         <>
@@ -77,32 +95,33 @@ function Collect({page, data, refresh, onProblem}: PhaseProps): React.JSX.Elemen
                     <input
                         type="text"
                         className="mootimeter-input mootimeterfullwidth"
-                        maxLength={255}
+                        maxLength={MAX_LENGTH}
                         aria-label={s.suggestitem}
                         placeholder={s.suggestitem}
                         value={text}
                         onChange={(e) => setText(e.target.value)}
                     />
-                    <button type="submit" className="mootimeter-btn" disabled={!text.trim()}>{s.suggest}</button>
+                    <SubmitButton label={s.suggest} busy={busy} disabled={!text.trim()} className="mootimeter-btn" />
+                    <AnonymityHint page={page} isModerator={isModerator} />
                 </form>
             )}
             {data.suggestionsLeft !== null && (
                 <p className="small" aria-live="polite">{fill(s.suggestionsleft, data.suggestionsLeft)}</p>
             )}
             {!data.items.length && <p>{s.noitems}</p>}
-            <ul className="mootimetertool-ranking-list list-unstyled" data-region="suggestions">
+            <ul className="mootimetertool-ranking-list list-unstyled" data-region="suggestions" ref={list} tabIndex={-1}>
                 {data.items.map((item) => (
                     <li key={item.id} className="mootimetertool-ranking-entry">
-                        <span className="mootimetertool-ranking-text">{item.text}</span>
+                        <FormattedHtml html={item.textHtml} className="mootimetertool-ranking-text" />
                         {item.isOwn && page.submissionOpen && (
                             <button
                                 type="button"
                                 className="btn btn-link p-1"
                                 title={s.deleteitem}
-                                aria-label={`${s.deleteitem}: ${item.text}`}
+                                aria-label={`${s.deleteitem}: ${plainText(item.textHtml)}`}
                                 onClick={() => removeItem(item)}
                             >
-                                <i className="icon fa fa-trash fa-light" aria-hidden="true"></i>
+                                <i className="icon fa fa-trash" aria-hidden="true"></i>
                             </button>
                         )}
                     </li>
@@ -118,12 +137,15 @@ function Collect({page, data, refresh, onProblem}: PhaseProps): React.JSX.Elemen
  * @param {PhaseProps} props
  * @returns {React.JSX.Element}
  */
-function Rank({page, data, refresh, onProblem}: PhaseProps): React.JSX.Element {
+function Rank({page, data, isModerator, refresh, busy, send}: PhaseProps): React.JSX.Element {
     const s = useStrings(COMPONENT, ['submit', 'submitted', 'rankinghint', 'ranked', 'noitems']);
     const [order, setOrder] = useState<Item[]>(data.items);
-    const key = JSON.stringify(data.items.map((item) => [item.id, item.text]));
+    const key = JSON.stringify(data.items.map((item) => [item.id, item.textHtml]));
+    const ownkey = JSON.stringify(data.ownRanking);
 
-    useEffect(() => setOrder(data.items), [key]);
+    // A changed text of a statement must not discard the order the participant arranged, a stored ranking replaces it.
+    useEffect(() => setOrder((current) => keepOrder(current, data.items)), [key]);
+    useEffect(() => setOrder(data.items), [ownkey]);
 
     if (!data.items.length) {
         return <p>{s.noitems}</p>;
@@ -131,13 +153,9 @@ function Rank({page, data, refresh, onProblem}: PhaseProps): React.JSX.Element {
 
     const submit = async(e: React.FormEvent) => {
         e.preventDefault();
-        try {
-            await post(COMPONENT, `/pages/${page.id}/responses`, {itemIds: order.map((item) => item.id)});
-            onProblem(null);
+        if (await send(() => post(COMPONENT, `/pages/${page.id}/responses`, {itemIds: order.map((item) => item.id)}))) {
             addToast(s.submitted);
             refresh();
-        } catch (error) {
-            onProblem(error);
         }
     };
 
@@ -147,12 +165,13 @@ function Rank({page, data, refresh, onProblem}: PhaseProps): React.JSX.Element {
             <Sortable<Item>
                 items={order}
                 keyOf={(item) => item.id}
-                labelOf={(item) => item.text}
-                render={(item) => item.text}
+                labelOf={(item) => plainText(item.textHtml)}
+                render={(item) => <FormattedHtml html={item.textHtml} />}
                 onChange={setOrder}
                 disabled={!page.submissionOpen}
             />
-            {page.submissionOpen && <button type="submit" className="mootimeter-btn mootimeter-btn-full">{s.submit}</button>}
+            {page.submissionOpen && <SubmitButton label={s.submit} busy={busy} />}
+            <AnonymityHint page={page} isModerator={isModerator} />
         </form>
     );
 }
@@ -164,8 +183,8 @@ function Rank({page, data, refresh, onProblem}: PhaseProps): React.JSX.Element {
  * @returns {React.JSX.Element}
  */
 function Vote(props: PhaseProps): React.JSX.Element {
-    const {data} = props;
-    const s = useStrings(COMPONENT, ['votehint', 'noitems']);
+    const {page, data, isModerator} = props;
+    const s = useStrings(COMPONENT, ['votehint', 'noitems', 'ownitem']);
 
     if (!data.items.length) {
         return <p>{s.noitems}</p>;
@@ -173,11 +192,15 @@ function Vote(props: PhaseProps): React.JSX.Element {
     return (
         <div className="mootimetertool-ranking">
             <p className="small">{s.votehint}</p>
+            <AnonymityHint page={page} isModerator={isModerator} />
             <VotesLeft data={data} />
             <ul className="mootimetertool-ranking-list list-unstyled" data-region="votes">
                 {data.items.map((item) => (
                     <li key={item.id} className="mootimetertool-ranking-entry">
-                        <span className="mootimetertool-ranking-text">{item.text}</span>
+                        <span className="mootimetertool-ranking-text">
+                            <FormattedHtml html={item.textHtml} />
+                            {isOwnBlocked(item, data, isModerator) && <span className="small d-block">{s.ownitem}</span>}
+                        </span>
                         <VoteButtons {...props} item={item} />
                     </li>
                 ))}
@@ -210,10 +233,18 @@ function contentOf(props: PhaseProps): React.JSX.Element {
  */
 export default function Content(props: ToolViewProps): React.JSX.Element {
     const {page, settingsVersion, answersVersion} = props;
-    // With every answer: moderators see the locking, voting participants the live scores. Reloading keeps an unsubmitted
-    // ranking, the pseudo-random order of the statements is stable.
-    const data = useResource<RankingData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
-    const [problem, setProblem] = useState('');
+    // With every answer: moderators see the locking, voting participants the live scores. Other participants do not need
+    // the answers of others. Reloading keeps an unsubmitted ranking, the pseudo-random order of the statements is stable.
+    const live = useRef(true);
+    const loadedAnswers = useRef(answersVersion);
+    if (live.current) {
+        loadedAnswers.current = answersVersion;
+    }
+    const data = useResource<RankingData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, loadedAnswers.current]);
+    if (data) {
+        live.current = props.isModerator || (data.method === 'votes' && data.showScores);
+    }
+    const submission = useSubmission(page.submissionOpen, page.closesAt);
 
     if (!data) {
         return <Loading />;
@@ -221,9 +252,9 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
 
     const onProblem = (error: unknown) => {
         if (error === null) {
-            setProblem('');
-        } else if (error instanceof ApiError && [409, 422].includes(error.status)) {
-            setProblem(error.message);
+            submission.setProblem('');
+        } else if (error instanceof ApiError && [409, 412, 422].includes(error.status)) {
+            submission.setProblem(error.message);
         } else {
             displayError(error);
         }
@@ -239,9 +270,9 @@ export default function Content(props: ToolViewProps): React.JSX.Element {
                     <PhaseToggle page={page} data={data} refresh={props.refresh} />
                 </>
             ) : undefined}>
-                {problem && <Notification type="warning" icon="fa-exclamation" text={problem} />}
+                {submission.problem && <Notification type="warning" icon="fa-exclamation" text={submission.problem} />}
             </QuestionHeader>
-            {contentOf({...props, data, onProblem})}
+            {contentOf({...props, data, onProblem, busy: submission.busy, send: submission.run})}
         </div>
     );
 }

@@ -52,6 +52,11 @@ class restore_mootimeter_activity_task extends restore_activity_task {
     public static function define_decode_contents(): array {
         $contents = [];
         $contents[] = new restore_decode_content('mootimeter', ['intro'], 'mootimeter');
+        foreach (\mod_mootimeter\helper::get_installed_tools() as $tool) {
+            foreach (\mod_mootimeter\helper::get_toolhelper($tool)->get_restore_decode_contents() as [$table, $fields, $name]) {
+                $contents[] = new restore_decode_content($table, $fields, $name);
+            }
+        }
         return $contents;
     }
 

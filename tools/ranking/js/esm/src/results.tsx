@@ -78,7 +78,7 @@ export default function ResultsView({page, settingsVersion, answersVersion}: Too
                     <li key={item.id} className="mootimetertool-ranking-entry">
                         <span className="mootimetertool-ranking-place" aria-hidden="true">{index + 1}</span>
                         <span className="mootimetertool-ranking-text">
-                            {item.text}
+                            <FormattedHtml html={item.textHtml} />
                             {(item.averagePosition !== null || item.score !== null) && (
                                 <span
                                     className={(item.score ?? 0) < 0

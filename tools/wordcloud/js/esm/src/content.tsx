@@ -23,12 +23,12 @@
  */
 
 import React, {useState} from 'react';
-import {ApiError, post, remove as removeResource} from '@moodle/lms/mod_mootimeter/lib/api';
-import {Loading, Notification, QuestionHeader} from '@moodle/lms/mod_mootimeter/lib/components';
-import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {post, remove as removeResource} from '@moodle/lms/mod_mootimeter/lib/api';
+import {AnonymityHint, Loading, Notification, QuestionHeader, SubmitButton} from '@moodle/lms/mod_mootimeter/lib/components';
+import {useResource, useStrings, useSubmission} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {confirmDelete, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
-import {COMPONENT, type WordcloudData} from './types';
+import {COMPONENT, MAX_LENGTH, type WordcloudData} from './types';
 
 /**
  * Lets participants submit words and shows their own submissions.
@@ -36,13 +36,14 @@ import {COMPONENT, type WordcloudData} from './types';
  * @param {ToolViewProps} props
  * @returns {React.JSX.Element}
  */
-export default function Content({page, isModerator, settingsVersion, answersVersion, refresh}: ToolViewProps): React.JSX.Element {
+export default function Content({page, isModerator, settingsVersion, refresh}: ToolViewProps): React.JSX.Element {
     const s = useStrings('mootimetertool_wordcloud', ['submit', 'type_answer']);
     const m = useStrings('mod_mootimeter', ['delete_single_answer_dialog_title', 'delete_single_answer_dialog_question']);
     const c = useStrings('core', ['delete']);
-    const data = useResource<WordcloudData>(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
+    // Only the own answers are shown, the ones of others need no reload.
+    const data = useResource<WordcloudData>(COMPONENT, `/pages/${page.id}`, [settingsVersion]);
     const [answer, setAnswer] = useState('');
-    const [problem, setProblem] = useState('');
+    const submission = useSubmission(page.submissionOpen, page.closesAt);
 
     if (!data) {
         return <Loading />;
@@ -50,16 +51,9 @@ export default function Content({page, isModerator, settingsVersion, answersVers
 
     const submit = async(e: React.FormEvent) => {
         e.preventDefault();
-        try {
-            await post(COMPONENT, `/pages/${page.id}/answers`, {text: answer});
+        if (await submission.run(() => post(COMPONENT, `/pages/${page.id}/answers`, {text: answer}))) {
             setAnswer('');
             refresh();
-        } catch (error) {
-            if (error instanceof ApiError && [409, 422].includes(error.status)) {
-                setProblem(error.message);
-            } else {
-                displayError(error);
-            }
         }
     };
 
@@ -72,7 +66,7 @@ export default function Content({page, isModerator, settingsVersion, answersVers
     return (
         <div className="mootimeter-colcontent-preview mootimeter-width-s">
             <QuestionHeader page={page}>
-                {problem && <Notification type="warning" icon="fa-exclamation" text={problem} />}
+                {submission.problem && <Notification type="warning" icon="fa-exclamation" text={submission.problem} />}
             </QuestionHeader>
 
             <div className="filter_mathjaxloader_equation" id="mtmt_wordcloud_pills">
@@ -87,7 +81,7 @@ export default function Content({page, isModerator, settingsVersion, answersVers
                                 aria-label={`${c.delete}: ${item.text}`}
                                 onClick={() => remove(item.id)}
                             >
-                                <i className="fa fa-times fa-light" aria-hidden="true"></i>
+                                <i className="fa fa-times" aria-hidden="true"></i>
                             </button>}
                         </span>
                     </div>
@@ -100,14 +94,16 @@ export default function Content({page, isModerator, settingsVersion, answersVers
                     className="mootimeter-input mootimeterfullwidth mtmt-wc-answerinput"
                     aria-label={s.type_answer}
                     placeholder={s.type_answer}
+                    maxLength={MAX_LENGTH}
                     value={answer}
                     autoFocus
                     onChange={(e) => {
                         setAnswer(e.target.value);
-                        setProblem('');
+                        submission.setProblem('');
                     }}
                 />
-                <button type="submit" className="mootimeter-btn mootimeter-btn-full">{s.submit}</button>
+                <SubmitButton label={s.submit} busy={submission.busy} />
+                <AnonymityHint page={page} isModerator={isModerator} />
             </form>}
         </div>
     );

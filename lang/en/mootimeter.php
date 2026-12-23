@@ -27,26 +27,34 @@
 defined('MOODLE_INTERNAL') || die();
 
 $string['addpage'] = 'Add page';
+$string['announce_pagesadded'] = 'A new page is available.';
+$string['announce_resultspublished'] = 'The results have been published.';
+$string['announce_submissionclosed'] = 'The submission has been closed.';
+$string['announce_submissionopened'] = 'The submission has been opened.';
+$string['anonymityhint_anonymous'] = 'Your name is not shown with your answer.';
+$string['anonymityhint_named'] = 'Teachers can see your name with your answer.';
 $string['anonymous_name'] = 'Anonymous';
 $string['anonymousmode'] = 'If checked, teachers can not view voters names.';
 $string['anonymousmode_desc'] = 'This setting can not be changed when answers exist! Whether somebody answered stays visible through the activity completion.';
 $string['anonymousmodelocked'] = 'The anonymous mode can not be changed once answers exist.';
 $string['autopublishresults'] = 'Publish the results to participants once the submission is closed';
+$string['busy'] = 'Another request is changing the same data. Please try again.';
 $string['cachedef_answers'] = 'Contains the pages answers.';
 $string['cachedef_lastupdated'] = 'Contains the timestamps for managing frontend live updates.';
 $string['cachedef_participation'] = 'Contains the moderators, group members and possible participants of activities.';
 $string['cachedef_presence'] = 'Contains the participants currently showing a page. Must be shared by all web servers.';
+$string['cachedef_toolsettings'] = 'Contains the settings of the pages loaded in the current request.';
 $string['chartcolors'] = 'background color for charts';
 $string['chartcolors_desc'] = 'background color for geometric elements, comma-separated list';
 $string['completionanswerall'] = 'Answer all visible pages';
 $string['completionanswerall_help'] = 'Participants must answer every page that is visible to them. Hidden pages do not count. If another page is shown later, the activity is incomplete again until it is answered as well.';
 $string['completionanswerpages'] = 'Answer pages';
 $string['completionanswerpages_help'] = 'Participants must answer at least this number of visible pages. Hidden pages do not count, deleted answers are taken back.';
-$string['completioncorrectpages'] = 'Answer quiz pages correctly';
-$string['completioncorrectpages_help'] = 'Participants must answer at least this number of visible quiz pages correctly: all correct options and no other one. Polls, wordclouds and anonymous pages do not count, so the completion does not reveal how somebody answered anonymously.';
+$string['completioncorrectpages'] = 'Answer quiz and ranking pages correctly';
+$string['completioncorrectpages_help'] = 'Participants must answer at least this number of visible pages correctly: quiz pages with all correct options and no other one, ranking pages in the correct order, if one is defined. All other pages and anonymous pages do not count, so the completion does not reveal how somebody answered anonymously. A page only counts once its submission is closed, otherwise participants could change their answer until the completion reveals the correct one.';
 $string['completiondetail:answerall'] = 'Answer all pages';
 $string['completiondetail:answerpages'] = 'Answer pages: {$a}';
-$string['completiondetail:correctpages'] = 'Answer quiz pages correctly: {$a}';
+$string['completiondetail:correctpages'] = 'Answer quiz and ranking pages correctly: {$a}';
 $string['completionpagesatleastone'] = 'Enter at least 1.';
 $string['countdown'] = 'Countdown';
 $string['countdown_cancel'] = 'Stop countdown';
@@ -83,6 +91,10 @@ $string['modulename_help'] = 'The Mootimeter activity allows your students to pa
     <li>Poll: Your learners respond directly to one or more questions.</li>
     <li>Quiz: Live quiz which allows you to show users the correct answers afterwards.</li>
     <li>Wordcloud: Appears immediately after the terms are entered.</li>
+    <li>Q&amp;A wall: Your learners ask questions and vote for them, you answer them.</li>
+    <li>Scale: Your learners rate one or more statements on a scale.</li>
+    <li>Ranking: Your learners sort statements or vote them up and down.</li>
+    <li>Info page: Shows texts, images or media between the interactive pages.</li>
 </ul>';
 $string['modulenameplural'] = 'Mootimeter';
 $string['mootimeter:addinstance'] = 'Add mootimeter activity';
@@ -96,20 +108,22 @@ $string['mootimeter_write_scope_desc'] = 'Allows moderators to create, change an
 $string['mootimeter_write_scope_summary'] = 'Manage mootimeter activities';
 $string['mootimetername'] = "Name";
 $string['mootimetername_help'] = "Title of the activity";
+$string['networkerror'] = 'The server could not be reached. Please check the connection and try again.';
 $string['no_pages_header'] = 'Recently there are no questions to answer.';
 $string['nocountdown'] = 'No countdown is running.';
 $string['notification_success_store_answer'] = 'Answer stored successfully';
 $string['page_hidden'] = 'Page {$a} is now hidden from participants.';
 $string['page_shown'] = 'Page {$a} is now visible to participants.';
+$string['pagechanged'] = 'Somebody else changed this page meanwhile. The page has been reloaded, please check your change and save it again.';
+$string['pagedeleted'] = 'This page has been deleted.';
 $string['pagelocked'] = 'This page has been locked.';
 $string['pagenotfound'] = 'The page {$a} does not exist.';
 $string['participation'] = 'Participation';
-$string['participation_answered'] = '{$a->answered} of {$a->active} active participants answered';
+$string['participation_answered'] = '{$a->answered} answered · {$a->active} online now';
 $string['participation_enrolled'] = '{$a} in the course';
 $string['participation_enrolled_group'] = '{$a} in the group';
 $string['participation_nogroup'] = 'You are not a member of a group, so the participation is not shown.';
 $string['participationvisible'] = 'Show the participation counter to participants';
-$string['please_select'] = 'Please select!';
 $string['please_select_a_page'] = 'Please select a page, to answer a question';
 $string['pluginadministration'] = 'Mootimeter administration';
 $string['pluginname'] = 'Mootimeter';
@@ -144,3 +158,4 @@ $string['tooltip_fullscreen_expand'] = 'Expand to fullscreen';
 $string['tooltip_show_question_page'] = 'Show question page.';
 $string['tooltip_show_results_page'] = 'Show results page.';
 $string['unknowntool'] = 'The tool is not installed or not enabled.';
+$string['viewfailed'] = 'This view could not be shown. Please select the page again or reload the page.';

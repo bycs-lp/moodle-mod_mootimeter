@@ -27,6 +27,7 @@ namespace mootimetertool_wordcloud\privacy;
 
 use core_privacy\local\metadata\collection;
 use core_privacy\local\request\contextlist;
+use core_privacy\local\request\transform;
 use core_privacy\local\request\writer;
 use mod_mootimeter\privacy\mootimeter_plugin_request_data;
 
@@ -55,7 +56,7 @@ class provider implements
             [
                 'usermodified' => 'privacy:metadata:mootimetertool_wordcloud_answers:userid',
                 'pageid' => 'privacy:metadata:mootimetertool_wordcloud_answers:pageid',
-                'optionid' => 'privacy:metadata:mootimetertool_wordcloud_answers:optionid',
+                'answer' => 'privacy:metadata:mootimetertool_wordcloud_answers:answer',
                 'timecreated' => 'privacy:metadata:mootimetertool_wordcloud_answers:timecreated',
                 'timemodified' => 'privacy:metadata:mootimetertool_wordcloud_answers:timemodified',
 
@@ -112,6 +113,7 @@ class provider implements
         $sql = "SELECT DISTINCT mtmta.usermodified as userid
                   FROM {context} ctx
                   JOIN {course_modules} cm ON cm.id = ctx.instanceid
+                  JOIN {modules} m ON cm.module = m.id AND m.name = :modulename
                   JOIN {mootimeter} mtm ON cm.instance = mtm.id
                   JOIN {mootimeter_pages} mtmp ON mtmp.instance = mtm.id
                   JOIN {mootimetertool_wordcloud_answers} mtmta ON mtmta.pageid = mtmp.id
@@ -133,19 +135,21 @@ class provider implements
 
         $mtmthelper = new \mootimetertool_wordcloud\wordcloud();
 
-        $contextdata = $mtmthelper->get_user_answers(
-            $mtmthelper->get_answer_table(),
-            $exportdata->get_page()->id,
-            $mtmthelper->get_answer_column(),
-            $exportdata->get_user()->id
-        );
-
+        $pageid = (int) $exportdata->get_page()->id;
+        $userid = (int) $exportdata->get_user()->id;
         $i = 1;
-        foreach ($contextdata as $row) {
-            $answer = $row->answer;
+        foreach ($mtmthelper->get_answers($mtmthelper->get_answer_table(), $pageid) as $row) {
+            if ((int) $row->usermodified !== $userid) {
+                continue;
+            }
+            $answer = [
+                'answer' => $row->answer,
+                'timecreated' => transform::datetime($row->timecreated),
+                'timemodified' => $row->timemodified ? transform::datetime($row->timemodified) : null,
+            ];
             $currentpath = $exportdata->get_subcontext();
-            $currentpath[] = get_string('privacy:answerspath', 'mootimetertool_wordcloud') . "_" . $i;
-            writer::with_context($exportdata->get_context())->export_data($currentpath, (object)$answer);
+            $currentpath[] = get_string('privacy:answerspath', 'mootimetertool_wordcloud') . '_' . $i;
+            writer::with_context($exportdata->get_context())->export_data($currentpath, (object) $answer);
             $i++;
         }
     }

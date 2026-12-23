@@ -27,8 +27,70 @@ class ApiError extends Error {
     this.details = Array.isArray(problem?.details) ? problem.details : [];
   }
 }
-async function request(method, component, path, body) {
+const STATUS_NO_RESPONSE = 0;
+const REQUEST_TIMEOUT = 2e4;
+const pageEtags = /* @__PURE__ */ new Map();
+const conflicted = /* @__PURE__ */ new Set();
+const PAGE_CHANGED_EVENT = "mod_mootimeter:pagechanged";
+const pageWrites = /* @__PURE__ */ new Map();
+const completedWrites = /* @__PURE__ */ new Map();
+const resourceEtags = /* @__PURE__ */ new WeakMap();
+const isEditing = /* @__PURE__ */ __name(() => {
+  const field = document.activeElement;
+  const input = field?.matches('input, textarea, select, [contenteditable="true"]');
+  return Boolean(input && field?.closest("[data-mootimeter-editing]"));
+}, "isEditing");
+const pageIdOf = /* @__PURE__ */ __name((path) => Number(/^\/pages\/(\d+)(\/|\?|$)/.exec(path)?.[1] ?? 0), "pageIdOf");
+const forgetPageEtag = /* @__PURE__ */ __name((pageId) => {
+  pageEtags.delete(pageId);
+}, "forgetPageEtag");
+const getPageEtag = /* @__PURE__ */ __name((pageId) => pageEtags.get(pageId), "getPageEtag");
+const etagOf = /* @__PURE__ */ __name((resource) => resourceEtags.get(resource), "etagOf");
+function request(method, component, path, body, options = {}) {
+  const pageid = pageIdOf(path);
+  if (method === "GET" || !pageid) {
+    return send(method, component, path, body, options);
+  }
+  const previous = pageWrites.get(pageid) ?? Promise.resolve();
+  const result = previous.catch(() => void 0).then(() => send(method, component, path, body, options));
+  pageWrites.set(pageid, result);
+  return result;
+}
+__name(request, "request");
+function trackEtag(pageid, method, response, writes) {
+  const etag = response.headers.get("ETag");
+  if (method !== "GET") {
+    completedWrites.set(pageid, writes + 1);
+  }
+  const outdated = method === "GET" && (completedWrites.get(pageid) ?? 0) !== writes;
+  if (etag && !outdated && (method !== "GET" || !isEditing() || conflicted.has(pageid))) {
+    pageEtags.set(pageid, etag);
+    conflicted.delete(pageid);
+  }
+  if (response.status === 412) {
+    conflicted.add(pageid);
+    document.dispatchEvent(new CustomEvent(PAGE_CHANGED_EVENT, { detail: pageid }));
+  }
+}
+__name(trackEtag, "trackEtag");
+function rememberEtag(data, response) {
+  const etag = response.headers.get("ETag");
+  if (etag && data && typeof data === "object") {
+    resourceEtags.set(data, etag);
+  }
+}
+__name(rememberEtag, "rememberEtag");
+async function send(method, component, path, body, options) {
+  const pageid = pageIdOf(path);
+  const writes = completedWrites.get(pageid) ?? 0;
   const pending = new Pending(`${component}:${method} ${path}`);
+  const controller = new AbortController();
+  const abort = /* @__PURE__ */ __name(() => controller.abort(), "abort");
+  options.signal?.addEventListener("abort", abort);
+  if (options.signal?.aborted) {
+    abort();
+  }
+  const timer = window.setTimeout(abort, options.timeout ?? REQUEST_TIMEOUT);
   try {
     const headers = { "Accept": "application/json, application/problem+json" };
     if (body !== void 0) {
@@ -37,26 +99,51 @@ async function request(method, component, path, body) {
     if (method !== "GET") {
       headers["X-Moodle-Sesskey"] = config.sesskey;
     }
-    const response = await fetch(`${config.apibase}/rest/v2/${component}${path}`, {
-      method,
-      headers,
-      credentials: "same-origin",
-      body: body === void 0 ? void 0 : JSON.stringify(body)
-    });
+    const ifmatch = options.ifMatch ?? pageEtags.get(pageid);
+    if (method !== "GET" && ifmatch) {
+      headers["If-Match"] = ifmatch;
+    }
+    let response;
+    let text;
+    try {
+      response = await fetch(`${config.apibase}/rest/v2/${component}${path}`, {
+        method,
+        headers,
+        credentials: "same-origin",
+        body: body === void 0 ? void 0 : JSON.stringify(body),
+        signal: controller.signal
+      });
+      text = await response.text();
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error;
+      }
+      throw new ApiError(STATUS_NO_RESPONSE, { code: "networkerror" }, String(error?.message ?? error));
+    }
+    if (pageid) {
+      trackEtag(pageid, method, response, writes);
+    }
     if (response.status === 204) {
       return void 0;
     }
-    const data = await response.json().catch(() => null);
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+    }
     if (!response.ok) {
       throw new ApiError(response.status, data, response.statusText);
     }
+    rememberEtag(data, response);
     return data;
   } finally {
+    window.clearTimeout(timer);
+    options.signal?.removeEventListener("abort", abort);
     pending.resolve();
   }
 }
-__name(request, "request");
-const get = /* @__PURE__ */ __name((component, path) => request("GET", component, path), "get");
+__name(send, "send");
+const get = /* @__PURE__ */ __name((component, path, options = {}) => request("GET", component, path, void 0, options), "get");
 async function getAll(component, path) {
   const separator = path.includes("?") ? "&" : "?";
   const items = [];
@@ -70,13 +157,19 @@ async function getAll(component, path) {
 }
 __name(getAll, "getAll");
 const post = /* @__PURE__ */ __name((component, path, body = {}) => request("POST", component, path, body), "post");
-const put = /* @__PURE__ */ __name((component, path, body) => request("PUT", component, path, body), "put");
+const put = /* @__PURE__ */ __name((component, path, body, options = {}) => request("PUT", component, path, body, options), "put");
 const patch = /* @__PURE__ */ __name((component, path, body) => request("PATCH", component, path, body), "patch");
 const remove = /* @__PURE__ */ __name((component, path) => request("DELETE", component, path), "remove");
 export {
   ApiError,
+  PAGE_CHANGED_EVENT,
+  REQUEST_TIMEOUT,
+  STATUS_NO_RESPONSE,
+  etagOf,
+  forgetPageEtag,
   get,
   getAll,
+  getPageEtag,
   patch,
   post,
   put,

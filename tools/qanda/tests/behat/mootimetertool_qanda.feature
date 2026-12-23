@@ -43,16 +43,16 @@ Feature: Ask and vote for questions on a Q&A wall in a mootimeter
     And I should see "1 votes left"
     And I click on "Vote: What is a denominator?" "button"
     Then I should see "0 votes left"
-    And I should see "1" in the "[data-region='questions'] li:first-child [data-region='votes']" "css_element"
+    And I should see "1" in the "(//*[@data-region='questions']//*[@data-region='votes'])[1]" "xpath_element"
     And I log out
     And I am on the "Mootimeter 1" "mootimeter activity" page logged in as "teacher1"
     And I click on "Show results page." "button"
-    And I should see "What is a denominator?" in the "[data-region='results'] li:first-child" "css_element"
-    And I click on "Mark as answered" "button" in the "[data-region='results'] li:first-child" "css_element"
-    And I should see "What is a denominator?" in the "[data-region='results'] li:last-child" "css_element"
-    And I should see "Answered" in the "[data-region='results'] li:last-child" "css_element"
+    And I should see "What is a denominator?" in the "(//*[@data-region='results']//li)[1]" "xpath_element"
+    And I click on "Mark as answered" "button" in the "(//*[@data-region='results']//li)[1]" "xpath_element"
+    And I should see "What is a denominator?" in the "(//*[@data-region='results']//li)[last()]" "xpath_element"
+    And I should see "Answered" in the "(//*[@data-region='results']//li)[last()]" "xpath_element"
     And "[data-region='results'] .mootimetertool-qanda-separator" "css_element" should exist
     And I log out
     And I am on the "Mootimeter 1" "mootimeter activity" page logged in as "student2"
-    And I should see "What is a denominator?" in the "[data-region='questions'] li:last-child" "css_element"
+    And I should see "What is a denominator?" in the "(//*[@data-region='questions']//li)[last()]" "xpath_element"
     And the "Vote: What is a denominator?" "button" should be disabled

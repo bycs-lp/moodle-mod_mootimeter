@@ -111,6 +111,8 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     margin-left: auto;
     color: var(--bs-secondary-color);
     font-size: 0.875rem;
@@ -119,6 +121,29 @@
 #mootimeter-main-container .mootimetertool-ranking-phasetoggle .active {
     color: var(--bs-body-color);
     font-weight: bold;
+}
+
+#mootimeter-main-container .mootimetertool-ranking-phasehint {
+    flex-basis: 100%;
+    text-align: right;
+}
+
+/* Themes styling every checkbox (e.g. mebis with "#page :not(.form-switch) > input[type=checkbox]") must not turn the
+   hidden input of the switch into a visible box, hence the high specificity. */
+#mootimeter-main-container .mds-switch > input.mds-switch-input[type="checkbox"][role="switch"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+}
+
+#mootimeter-main-container .mds-switch > input.mds-switch-input[type="checkbox"][role="switch"]::before,
+#mootimeter-main-container .mds-switch > input.mds-switch-input[type="checkbox"][role="switch"]::after {
+    content: none;
 }
 
 /* Both phases are equal, a check mark or cross would suggest on and off. */

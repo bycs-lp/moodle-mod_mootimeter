@@ -9,10 +9,11 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
  * @author     Dr. Peter Mayer
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-import { patch, put } from "@moodle/lms/mod_mootimeter/lib/api";
+import { etagOf, patch, put } from "@moodle/lms/mod_mootimeter/lib/api";
 import {
   AnonymousModeSetting,
   CheckboxSetting,
+  IconTextButton,
   Loading,
   Notification,
   NumberSetting,
@@ -21,7 +22,7 @@ import {
 } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { confirmDelete, displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
-import { COMPONENT } from "./types";
+import { COMPONENT, MAX_LENGTH } from "./types";
 function Settings({ page, settingsVersion, refresh }) {
   const s = useStrings(COMPONENT, [
     "scalemin",
@@ -48,7 +49,8 @@ function Settings({ page, settingsVersion, refresh }) {
   }
   const save = /* @__PURE__ */ __name((body) => patch(COMPONENT, `/pages/${page.id}`, body).then(refresh), "save");
   const items = data.statements.map(({ id, text }) => ({ id, text }));
-  const saveStatements = /* @__PURE__ */ __name((changed) => put(COMPONENT, `/pages/${page.id}/statements`, { items: changed }).then(refresh), "saveStatements");
+  const etag = etagOf(data);
+  const saveStatements = /* @__PURE__ */ __name((changed, draftEtag = etag) => put(COMPONENT, `/pages/${page.id}/statements`, { items: changed }, { ifMatch: draftEtag }).then(refresh), "saveStatements");
   const move = /* @__PURE__ */ __name((index, offset) => {
     const changed = [...items];
     [changed[index], changed[index + offset]] = [changed[index + offset], changed[index]];
@@ -65,27 +67,27 @@ function Settings({ page, settingsVersion, refresh }) {
   return /* @__PURE__ */ jsxDEV(Fragment, { children: [
     /* @__PURE__ */ jsxDEV("p", { className: "text-bold", children: c.settings }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 75,
+      lineNumber: 78,
       columnNumber: 13
     }, this),
     page.hasAnswers ? /* @__PURE__ */ jsxDEV(Notification, { type: "info", icon: "fa-lock", text: `${s.scalelocked} (${data.min} \u2013 ${data.max})` }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 77,
+      lineNumber: 80,
       columnNumber: 17
     }, this) : /* @__PURE__ */ jsxDEV(Fragment, { children: [
       /* @__PURE__ */ jsxDEV(NumberSetting, { value: data.min, min: -100, label: s.scalemin, onSave: (min) => save({ min }) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 80,
+        lineNumber: 83,
         columnNumber: 21
       }, this),
       /* @__PURE__ */ jsxDEV(NumberSetting, { value: data.max, min: -99, label: s.scalemax, onSave: (max) => save({ max }) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 81,
+        lineNumber: 84,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 79,
+      lineNumber: 82,
       columnNumber: 17
     }, this),
     ["labelMin", "labelMid", "labelMax"].map((key) => /* @__PURE__ */ jsxDEV(
@@ -94,25 +96,26 @@ function Settings({ page, settingsVersion, refresh }) {
         value: data[key],
         label: s[key.toLowerCase()],
         placeholder: s[key.toLowerCase()],
+        maxLength: MAX_LENGTH,
         onSave: (value) => save({ [key]: value })
       },
       key,
       false,
       {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 85,
+        lineNumber: 88,
         columnNumber: 17
       },
       this
     )),
     /* @__PURE__ */ jsxDEV(CheckboxSetting, { value: data.requireAll, label: s.requireall, onSave: (requireAll) => save({ requireAll }) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 93,
+      lineNumber: 97,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("p", { className: "text-bold mt-3", children: s.statements }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 95,
+      lineNumber: 99,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("ol", { className: "mootimetertool-scale-statementlist list-unstyled", children: items.map((item, index) => /* @__PURE__ */ jsxDEV("li", { className: "d-flex align-items-center", children: [
@@ -122,25 +125,30 @@ function Settings({ page, settingsVersion, refresh }) {
           value: item.text,
           label: `${s.statement} ${index + 1}`,
           placeholder: s.statement_placeholder,
-          onSave: (text) => saveStatements(items.map((other, i) => i === index ? { ...other, text } : other))
+          maxLength: MAX_LENGTH,
+          etag,
+          onSave: (text, draftEtag) => saveStatements(
+            items.map((other, i) => i === index ? { ...other, text } : other),
+            draftEtag
+          )
         },
         void 0,
         false,
         {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-          lineNumber: 99,
+          lineNumber: 103,
           columnNumber: 25
         },
         this
       ),
       index > 0 && /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-arrow-up", title: c.moveup, onClick: () => move(index, -1) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 105,
+        lineNumber: 114,
         columnNumber: 39
       }, this),
       index < items.length - 1 && /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-arrow-down", title: c.movedown, onClick: () => move(index, 1) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 107,
+        lineNumber: 116,
         columnNumber: 29
       }, this),
       items.length > 1 && /* @__PURE__ */ jsxDEV(
@@ -154,44 +162,33 @@ function Settings({ page, settingsVersion, refresh }) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-          lineNumber: 110,
+          lineNumber: 119,
           columnNumber: 29
         },
         this
       )
     ] }, item.id, true, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 98,
+      lineNumber: 102,
       columnNumber: 21
     }, this)) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 96,
+      lineNumber: 100,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV("div", { className: "button-icon-with-text mb-3", onClick: addStatement, children: [
-      /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-plus", title: s.addstatement }, void 0, false, {
-        fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 117,
-        columnNumber: 17
-      }, this),
-      /* @__PURE__ */ jsxDEV("p", { children: s.addstatement }, void 0, false, {
-        fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-        lineNumber: 118,
-        columnNumber: 17
-      }, this)
-    ] }, void 0, true, {
+    /* @__PURE__ */ jsxDEV(IconTextButton, { icon: "fa-plus", text: s.addstatement, onClick: addStatement, className: "mb-3" }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 116,
+      lineNumber: 125,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(AnonymousModeSetting, { page, onStored: refresh }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-      lineNumber: 121,
+      lineNumber: 127,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/scale/js/esm/src/settings.tsx",
-    lineNumber: 74,
+    lineNumber: 77,
     columnNumber: 9
   }, this);
 }

@@ -27,7 +27,6 @@ use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
-use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\helper;
 use mod_mootimeter\local\access;
 use mod_mootimeter\route\api_util;
@@ -69,15 +68,11 @@ class responses {
      * @param access $access
      * @param ServerRequestInterface $request
      * @return array
-     * @throws forbidden_exception
+     * @throws \mod_mootimeter\exception\forbidden_exception
      */
     protected static function get_accessible_response(access $access, ServerRequestInterface $request): array {
-        global $USER;
-
         $response = static::get_tool()->get_response($access->get_page(), (int) $request->getAttribute('responseId'));
-        if (!$access->ismoderator && $response['userid'] !== (int) $USER->id) {
-            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
-        }
+        api_util::require_own_or_moderator($access, $response['userid']);
         return $response;
     }
 
@@ -116,23 +111,19 @@ class responses {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
         $tool = static::get_tool();
 
-        $responses = $tool->get_responses($mootimeterpage);
+        $responses = $access->filter_visible($tool->get_responses($mootimeterpage), fn(array $item): int => $item['userid']);
         $optionid = (int) ($request->getQueryParams()['optionid'] ?? 0);
         if ($optionid) {
             $responses = array_filter($responses, fn(array $item): bool => in_array($optionid, $item['optionids'], true));
         }
         $items = $tool->export_responses($mootimeterpage, $responses);
-        if ($tool->is_anonymous($mootimeterpage)) {
-            // The requested order is ignored, it could reveal the order of submission.
-            $items = $tool->order_anonymously($mootimeterpage, $items, fn(array $item): int => $item['id']);
-            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
-        }
+        $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id'];
 
         return new payload_response(
-            payload: api_util::collection($request, $items, ['createdat' => 'createdAt', 'fullname' => 'fullName', 'id' => 'id']),
+            payload: api_util::answer_collection($request, $tool, $mootimeterpage, $items, $sortfields),
             request: $request,
             response: $response,
         );
@@ -186,14 +177,14 @@ class responses {
         access::for_tool_page($mootimeterpage, static::TOOL);
         $tool = static::get_tool();
 
-        $stored = $tool->submit_response($mootimeterpage, api_util::get_body($request)['optionIds'] ?? []);
+        $stored = $tool->submit_response($mootimeterpage, api_util::get_required_list($request, 'optionIds'));
 
         return api_util::created(
             $request,
             $response,
             $tool->export_response($mootimeterpage, $stored),
             [static::class, 'get_response'],
-            ['pageId' => $mootimeterpage->id, 'responseId' => $stored['id']],
+            ['pageId' => $mootimeterpage->id, 'responseId' => $tool->export_response_id($mootimeterpage, $stored['id'])],
         );
     }
 
@@ -278,16 +269,20 @@ class responses {
         $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_moderator();
         $tool = static::get_tool();
 
-        $item = $tool->replace_response(
+        // Resolved under the lock: the participant may change or withdraw the response meanwhile.
+        $item = api_util::change_page($request, $mootimeterpage, fn(): array => $tool->replace_response(
             $mootimeterpage,
             static::get_accessible_response($access, $request),
-            api_util::get_body($request)['optionIds'] ?? []
-        );
+            api_util::get_required_list($request, 'optionIds')
+        ), false);
+        // Read again after the commit, the cached answers are renewed with it.
+        $item = $tool->get_response_of_user($mootimeterpage, $item['userid'])
+            ?? throw new \mod_mootimeter\exception\not_found_exception('responsenotfound', 'mootimetertool_quiz', $item['id']);
 
         return new payload_response(
             payload: $tool->export_response($mootimeterpage, $item),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -328,10 +323,15 @@ class responses {
         \stdClass $mootimeterpage,
     ): ResponseInterface {
         api_util::require_sesskey($request);
-        $access = access::for_tool_page($mootimeterpage, static::TOOL)->require_submission_open_for_participants();
+        $access = access::for_tool_page($mootimeterpage, static::TOOL);
 
-        static::get_tool()->delete_response($mootimeterpage, static::get_accessible_response($access, $request));
+        // Resolved and checked under the lock: a new submission replaces the response, the submission may be closed.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $request): void {
+            $answer = static::get_accessible_response($access, $request);
+            $access->require_submission_open_for_participants();
+            static::get_tool()->delete_response($mootimeterpage, $answer);
+        }, false);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

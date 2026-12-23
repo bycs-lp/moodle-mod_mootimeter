@@ -26,6 +26,7 @@ import React from 'react';
 import {remove} from '@moodle/lms/mod_mootimeter/lib/api';
 import {Loading, OverviewTable} from '@moodle/lms/mod_mootimeter/lib/components';
 import {useCollection, useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
+import {plainText} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
 import {COMPONENT, type RankingData, type Response} from './types';
 
@@ -44,7 +45,7 @@ export default function OverviewView({page, settingsVersion, answersVersion, ref
     if (!data || !responses) {
         return <Loading />;
     }
-    const texts = Object.fromEntries(data.items.map((item) => [item.id, item.text]));
+    const texts = Object.fromEntries(data.items.map((item) => [item.id, plainText(item.textHtml)]));
 
     return (
         <OverviewTable<Response>
@@ -63,7 +64,7 @@ export default function OverviewView({page, settingsVersion, answersVersion, ref
                             {row.votes.map((vote) => (
                                 <li key={vote.itemId}>
                                     <i
-                                        className={`icon fa ${vote.value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'} fa-light`}
+                                        className={`icon fa ${vote.value > 0 ? 'fa-thumbs-up' : 'fa-thumbs-down'}`}
                                         title={vote.value > 0 ? t.voteup : t.votedown}
                                         aria-label={vote.value > 0 ? t.voteup : t.votedown}
                                     ></i>

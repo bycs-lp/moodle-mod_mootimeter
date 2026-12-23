@@ -24,11 +24,11 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import React, {useEffect, useRef, useState, ReactNode} from 'react';
+import React, {Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode} from 'react';
 import {Pagination} from '@moodlehq/design-system';
 import {patch} from './api';
 import {useStrings} from './hooks';
-import {confirmDelete, displayError, formatUserDates, notifyFilterContentUpdated} from './moodle';
+import {confirmDelete, displayError, notifyFilterContentUpdated} from './moodle';
 import type {PageInfo} from './types';
 
 type IconButtonProps = {
@@ -56,7 +56,7 @@ export function IconButton({icon, title, onClick, active = false, disabled = fal
             disabled={disabled}
             onClick={onClick}
         >
-            <i className={`icon fa ${icon} fa-light`} aria-hidden="true"></i>
+            <i className={`icon fa ${icon}`} aria-hidden="true"></i>
         </button>
     );
 }
@@ -84,8 +84,168 @@ export function TransparentButton({icon, title, onClick, className = ''}: Transp
             aria-label={title}
             onClick={onClick}
         >
-            <i className={`icon fa ${icon} fa-light`} aria-hidden="true"></i>
+            <i className={`icon fa ${icon}`} aria-hidden="true"></i>
         </button>
+    );
+}
+
+type IconTextButtonProps = {
+    icon: string;
+    text: string;
+    onClick: () => void;
+    className?: string;
+};
+
+/**
+ * Button with an icon and a text, e.g. to add an entry to a list.
+ *
+ * @param {IconTextButtonProps} props
+ * @returns {React.JSX.Element}
+ */
+export function IconTextButton({icon, text, onClick, className = ''}: IconTextButtonProps): React.JSX.Element {
+    return (
+        <button type="button" className={`button-icon-with-text mootimeter-btn-reset ${className}`} onClick={onClick}>
+            <span className="mootimeter-btn-icon-only-transparent" aria-hidden="true">
+                <i className={`icon fa ${icon}`}></i>
+            </span>
+            <span>{text}</span>
+        </button>
+    );
+}
+
+type SubmitButtonProps = {
+    label: string;
+    busy: boolean;
+    disabled?: boolean;
+    className?: string;
+    onClick?: () => void;
+};
+
+/**
+ * Submit button that does nothing but showing a spinner while the submission is sent, so slow networks do not lead to
+ * repeated submissions. It stays focusable, a disabled button would lose the focus of the keyboard.
+ *
+ * @param {SubmitButtonProps} props
+ * @returns {React.JSX.Element}
+ */
+export function SubmitButton(
+    {label, busy, disabled = false, className = 'mootimeter-btn mootimeter-btn-full', onClick}: SubmitButtonProps
+): React.JSX.Element {
+    const blocked = busy || disabled;
+    return (
+        <button
+            type={onClick ? 'button' : 'submit'}
+            className={className}
+            aria-disabled={blocked}
+            aria-busy={busy}
+            onClick={(e) => {
+                if (blocked) {
+                    e.preventDefault();
+                } else {
+                    onClick?.();
+                }
+            }}
+        >
+            {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>}
+            {label}
+        </button>
+    );
+}
+
+type AnonymityHintProps = {
+    page: PageInfo;
+    isModerator: boolean;
+    // Shown unless the page is anonymous.
+    named?: string;
+};
+
+/**
+ * Tells participants next to the submission who will know that the answer is theirs.
+ *
+ * @param {AnonymityHintProps} props
+ * @returns {React.JSX.Element|null}
+ */
+export function AnonymityHint({page, isModerator, named}: AnonymityHintProps): React.JSX.Element | null {
+    const s = useStrings('mod_mootimeter', ['anonymityhint_anonymous', 'anonymityhint_named']);
+    if (isModerator || !page.submissionOpen) {
+        return null;
+    }
+    return (
+        <small className="d-block" data-region="anonymityhint">
+            {page.anonymousMode ? s.anonymityhint_anonymous : named ?? s.anonymityhint_named}
+        </small>
+    );
+}
+
+type ErrorBoundaryProps = {
+    children: ReactNode;
+    // Changes reset the boundary, e.g. the page shown.
+    resetKey: string;
+};
+
+type ErrorBoundaryState = {
+    error: Error | null;
+    resetKey: string;
+};
+
+/**
+ * Catches errors of a view, so a failing tool does not empty the whole activity.
+ */
+export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+    state: ErrorBoundaryState = {error: null, resetKey: this.props.resetKey};
+
+    /**
+     * Remember the error to show the fallback.
+     *
+     * @param {Error} error
+     * @returns {Partial<ErrorBoundaryState>}
+     */
+    static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+        return {error};
+    }
+
+    /**
+     * Show the view again once the user switched to another page or view.
+     *
+     * @param {ErrorBoundaryProps} props
+     * @param {ErrorBoundaryState} state
+     * @returns {Partial<ErrorBoundaryState>|null}
+     */
+    static getDerivedStateFromProps(props: ErrorBoundaryProps, state: ErrorBoundaryState): Partial<ErrorBoundaryState> | null {
+        return props.resetKey === state.resetKey ? null : {error: null, resetKey: props.resetKey};
+    }
+
+    /**
+     * Report the error.
+     *
+     * @param {Error} error
+     * @param {ErrorInfo} info
+     */
+    componentDidCatch(error: Error, info: ErrorInfo): void {
+        displayError(Object.assign(error, {backtrace: info.componentStack}));
+    }
+
+    /**
+     * Render the view or, after an error, a notice.
+     *
+     * @returns {ReactNode}
+     */
+    render(): ReactNode {
+        return this.state.error ? <ViewFailed /> : this.props.children;
+    }
+}
+
+/**
+ * Notice shown instead of a view that failed.
+ *
+ * @returns {React.JSX.Element}
+ */
+function ViewFailed(): React.JSX.Element {
+    const s = useStrings('mod_mootimeter', ['viewfailed']);
+    return (
+        <div className="mootimeter-colcontent-preview mootimeter-width-s" role="alert">
+            <p>{s.viewfailed}</p>
+        </div>
     );
 }
 
@@ -105,7 +265,7 @@ type NotificationProps = {
 export function Notification({type, text, icon = '', iconclass = ''}: NotificationProps): React.JSX.Element {
     return (
         <div className={`mootimeter-colcontent-preview-notification notification-${type}`} role="status">
-            <span className={iconclass}><i className={`icon fa ${icon} fa-light`} aria-hidden="true"></i></span>
+            <span className={iconclass}><i className={`icon fa ${icon}`} aria-hidden="true"></i></span>
             <p>{text}</p>
         </div>
     );
@@ -190,7 +350,7 @@ export function Choice(
                     onChange={(e) => onChange(e.target.checked)}
                 />
                 <span className={`${iconprefix}-icon-wrapper`}>
-                    <i className={`icon fa fa-check fa-light ${iconprefix}-icon`} aria-hidden="true"></i>
+                    <i className={`icon fa fa-check ${iconprefix}-icon`} aria-hidden="true"></i>
                 </span>
                 <span>{label}</span>
             </label>
@@ -202,21 +362,29 @@ type SettingProps<T> = {
     onSave: (value: T) => Promise<unknown>;
 };
 
-type TextSettingProps = SettingProps<string> & {
+type TextSettingProps = {
     value: string;
     placeholder?: string;
     label: string;
+    maxLength?: number;
+    // Entity tag of the data the value belongs to, passed to onSave as it was when the editing started.
+    etag?: string;
+    onSave: (value: string, etag?: string) => Promise<unknown>;
 };
 
 /**
  * Text input that saves a setting when it loses the focus.
  *
+ * While the field has the focus it is an active draft: reloads keep the typed text and do not replace the entity tag the
+ * draft is based on (data-mootimeter-editing, see lib/api), so saving it is rejected if somebody else changed the page.
+ *
  * @param {TextSettingProps} props
  * @returns {React.JSX.Element}
  */
-export function TextSetting({value, placeholder, label, onSave}: TextSettingProps): React.JSX.Element {
+export function TextSetting({value, placeholder, label, maxLength, etag, onSave}: TextSettingProps): React.JSX.Element {
     const [current, setCurrent] = useState(value);
     const focused = useRef(false);
+    const draftEtag = useRef(etag);
 
     useEffect(() => {
         if (!focused.current) {
@@ -229,7 +397,7 @@ export function TextSetting({value, placeholder, label, onSave}: TextSettingProp
         if (current === value) {
             return;
         }
-        onSave(current).catch(displayError);
+        onSave(current, draftEtag.current).catch(displayError);
     };
 
     return (
@@ -238,9 +406,12 @@ export function TextSetting({value, placeholder, label, onSave}: TextSettingProp
             className="mootimeter-input mootimeterfullwidth mootimeter_settings_selector"
             aria-label={label}
             placeholder={placeholder}
+            maxLength={maxLength}
             value={current}
+            data-mootimeter-editing
             onFocus={() => {
                 focused.current = true;
+                draftEtag.current = etag;
             }}
             onChange={(e) => setCurrent(e.target.value)}
             onBlur={store}
@@ -253,27 +424,73 @@ type NumberSettingProps = SettingProps<number> & {
     value: number;
     label: string;
     min?: number;
+    max?: number;
+    step?: number;
 };
 
+// The buttons of a number input save once the user stopped clicking.
+const NUMBER_SAVE_DELAY = 800;
+
 /**
- * Number input with up and down buttons that saves a setting.
+ * Number input with up and down buttons that saves a setting. A rejected value is replaced by the stored one.
  *
  * @param {NumberSettingProps} props
  * @returns {React.JSX.Element}
  */
-export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProps): React.JSX.Element {
+export function NumberSetting(
+    {value, label, min = 0, max = Number.MAX_SAFE_INTEGER, step = 1, onSave}: NumberSettingProps
+): React.JSX.Element {
     const [current, setCurrent] = useState(String(value));
+    const timer = useRef<number | undefined>(undefined);
+    // The value set with the buttons that is not saved yet.
+    const pending = useRef<number | null>(null);
+    // The value sent last, the stored value follows once the page has been reloaded.
+    const sent = useRef(value);
 
-    useEffect(() => setCurrent(String(value)), [value]);
+    useEffect(() => {
+        sent.current = value;
+        if (pending.current === null) {
+            setCurrent(String(value));
+        }
+    }, [value]);
+
+    const limit = (newvalue: number) => Math.min(max, Math.max(min, Number.isFinite(newvalue) ? Math.trunc(newvalue) : min));
+
+    const forgetPending = () => {
+        window.clearTimeout(timer.current);
+        pending.current = null;
+    };
 
     const store = (newvalue: number) => {
-        const cleaned = Math.max(min, Number.isFinite(newvalue) ? Math.trunc(newvalue) : min);
+        forgetPending();
+        const cleaned = limit(newvalue);
         setCurrent(String(cleaned));
-        if (cleaned === value) {
+        if (cleaned === sent.current) {
             return;
         }
-        onSave(cleaned).catch(displayError);
+        sent.current = cleaned;
+        onSave(cleaned).catch((error) => {
+            sent.current = value;
+            setCurrent(String(value));
+            displayError(error);
+        });
     };
+    const latestStore = useRef(store);
+    latestStore.current = store;
+
+    const change = (difference: number) => {
+        const changed = limit(Number(current) + difference);
+        setCurrent(String(changed));
+        pending.current = changed;
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => latestStore.current(changed), NUMBER_SAVE_DELAY);
+    };
+
+    useEffect(() => () => {
+        if (pending.current !== null) {
+            latestStore.current(pending.current);
+        }
+    }, []);
 
     return (
         <div className="mootimeter-number-input">
@@ -283,8 +500,14 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         type="number"
                         className="mootimeter_settings_selector"
                         min={min}
+                        max={max === Number.MAX_SAFE_INTEGER ? undefined : max}
+                        step={step}
                         value={current}
-                        onChange={(e) => setCurrent(e.target.value)}
+                        onChange={(e) => {
+                            // Typing replaces the value set with the buttons.
+                            forgetPending();
+                            setCurrent(e.target.value);
+                        }}
                         onBlur={() => store(Number(current))}
                         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                     />
@@ -294,9 +517,9 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         aria-hidden="true"
                         tabIndex={-1}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => store(Number(current) + 1)}
+                        onClick={() => change(step)}
                     >
-                        <i className="icon fa fa-sort-up fa-light" aria-hidden="true"></i>
+                        <i className="icon fa fa-sort-up" aria-hidden="true"></i>
                     </button>
                     <button
                         type="button"
@@ -304,9 +527,9 @@ export function NumberSetting({value, label, min = 0, onSave}: NumberSettingProp
                         aria-hidden="true"
                         tabIndex={-1}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => store(Number(current) - 1)}
+                        onClick={() => change(-step)}
                     >
-                        <i className="icon fa fa-sort-down fa-light" aria-hidden="true"></i>
+                        <i className="icon fa fa-sort-down" aria-hidden="true"></i>
                     </button>
                 </span>
                 {label}
@@ -392,8 +615,8 @@ export function Loading(): React.JSX.Element {
 export type OverviewRow = {
     id: number;
     fullName: string;
-    // Null in the anonymous mode.
-    createdAt: string | null;
+    // Formatted for the user by the server, null in the anonymous mode.
+    createdAtText: string | null;
 };
 
 type OverviewTableProps<T extends OverviewRow> = {
@@ -411,30 +634,6 @@ type OverviewTableProps<T extends OverviewRow> = {
 };
 
 /**
- * Format the creation times of the rows like the rest of Moodle.
- *
- * @param {OverviewRow[]} rows
- * @returns {Record<number, string>} formatted time by row id
- */
-function useRowTimes(rows: OverviewRow[]): Record<number, string> {
-    const [times, setTimes] = useState<Record<number, string>>({});
-    const key = rows.map((row) => `${row.id}:${row.createdAt}`).join(',');
-
-    useEffect(() => {
-        let active = true;
-        const dated = rows.filter((row) => row.createdAt !== null);
-        formatUserDates(dated.map((row) => Math.floor(Date.parse(row.createdAt as string) / 1000)))
-            .then((formatted) => active && setTimes(Object.fromEntries(dated.map((row, index) => [row.id, formatted[index]]))))
-            .catch(displayError);
-        return () => {
-            active = false;
-        };
-    }, [key]);
-
-    return times;
-}
-
-/**
  * Table of the answer overview.
  *
  * @param {OverviewTableProps} props
@@ -444,7 +643,6 @@ export function OverviewTable<T extends OverviewRow>(props: OverviewTableProps<T
     const {rows, offset, totalPages, currentPage, onPageChange, renderAnswer, onDelete, deleteTitle, deleteQuestion} = props;
     const s = useStrings('core', ['name', 'answer', 'date', 'time', 'options', 'delete', 'nothingtodisplay', 'previous', 'next']);
     const m = useStrings('mod_mootimeter', ['show_answer_overview']);
-    const times = useRowTimes(rows);
 
     const remove = async(row: T) => {
         if (await confirmDelete(deleteTitle, deleteQuestion)) {
@@ -476,7 +674,7 @@ export function OverviewTable<T extends OverviewRow>(props: OverviewTableProps<T
                             <td>{offset + index + 1}</td>
                             <td>{row.fullName}</td>
                             <td>{renderAnswer(row)}</td>
-                            <td>{times[row.id] ?? ''}</td>
+                            <td>{row.createdAtText ?? ''}</td>
                             <td>
                                 <IconButton icon="fa-trash" title={s.delete} onClick={() => remove(row)} />
                             </td>

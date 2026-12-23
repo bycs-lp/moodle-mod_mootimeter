@@ -30,6 +30,12 @@ import {confirmDelete, displayError} from './lib/moodle';
 import type {ToolViewProps} from './lib/types';
 import ToolComponent from './toolcomponent';
 
+// Mirrors mod_mootimeter\helper::QUESTION_MAX_LENGTH.
+const QUESTION_MAX_LENGTH = 1333;
+
+// The shortest countdown takes five seconds.
+const COUNTDOWN_STEP = 5;
+
 type SettingsPanelProps = ToolViewProps & {
     onDeleted: () => void;
 };
@@ -85,6 +91,7 @@ export default function SettingsPanel(props: SettingsPanelProps): React.JSX.Elem
                 value={page.question}
                 label={s.question}
                 placeholder={s.enter_question}
+                maxLength={QUESTION_MAX_LENGTH}
                 onSave={(question) => save({question})}
             />
 
@@ -96,6 +103,7 @@ export default function SettingsPanel(props: SettingsPanelProps): React.JSX.Elem
                 <NumberSetting
                     value={page.countdownDefaultSeconds}
                     label={s.countdowndefault}
+                    step={COUNTDOWN_STEP}
                     onSave={(countdownDefaultSeconds) => save({countdownDefaultSeconds})}
                 />
                 <CheckboxSetting

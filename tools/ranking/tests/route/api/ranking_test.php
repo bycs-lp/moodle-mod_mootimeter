@@ -98,6 +98,107 @@ final class ranking_test extends route_testcase {
     }
 
     /**
+     * Separate groups: the student is in groups 1 and 2, another student in group 2 and a non-editing teacher with the
+     * moderator capability in group 1. Both students suggested a statement, the ranking phase has started.
+     *
+     * @param array $settings further settings of the page
+     * @return \stdClass the moderator of group 1
+     */
+    private function setup_groups(array $settings = []): \stdClass {
+        global $DB;
+
+        $generator = $this->getDataGenerator();
+        $DB->set_field('course_modules', 'groupmode', SEPARATEGROUPS, ['id' => $this->mootimeter->cmid]);
+        \course_modinfo::purge_course_cache($this->course->id);
+        // Non-editing teachers do not access all groups, as moderators they only see their own groups.
+        $groupteacher = $generator->create_and_enrol($this->course, 'teacher');
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher']);
+        assign_capability('mod/mootimeter:moderator', CAP_ALLOW, $roleid, \core\context\course::instance($this->course->id));
+        $other = $generator->create_and_enrol($this->course, 'student');
+        $group1 = $generator->create_group(['courseid' => $this->course->id]);
+        $group2 = $generator->create_group(['courseid' => $this->course->id]);
+        foreach ([[$group1, $groupteacher], [$group1, $this->student], [$group2, $this->student], [$group2, $other]] as [$g, $u]) {
+            $generator->create_group_member(['groupid' => $g->id, 'userid' => $u->id]);
+        }
+
+        $this->setUser($this->teacher);
+        $this->api('PATCH', $this->path, ['source' => 'participants'] + $settings);
+        $this->setUser($other);
+        $this->api('POST', $this->path . '/items', ['text' => 'Group two']);
+        $this->setUser($this->student);
+        $this->api('POST', $this->path . '/items', ['text' => 'Both groups']);
+        $this->setUser($this->teacher);
+        $this->api('PATCH', $this->path, ['phase' => 'rank']);
+        return $groupteacher;
+    }
+
+    /**
+     * A moderator of one group can not delete a ranking that also ranks suggestions of another group.
+     */
+    public function test_delete_response_of_other_groups(): void {
+        $groupteacher = $this->setup_groups();
+        $this->setUser($this->student);
+        $ids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
+        $this->assertCount(2, $ids);
+        $created = $this->payload($this->api('POST', $this->path . '/responses', ['itemIds' => $ids]));
+
+        $this->setUser($groupteacher);
+        $this->assert_problem($this->api('DELETE', $this->path . '/responses/' . $created['id']), 403, 'nopermissions');
+        $this->setUser($this->teacher);
+        $this->assertSame(204, $this->api('DELETE', $this->path . '/responses/' . $created['id'])->getStatusCode());
+    }
+
+    /**
+     * Participants keep and can withdraw their own ranking, also after leaving a group whose suggestion they ranked.
+     */
+    public function test_delete_own_response_after_group_change(): void {
+        global $DB;
+
+        $this->setup_groups();
+        $this->setUser($this->student);
+        $ids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
+        $created = $this->payload($this->api('POST', $this->path . '/responses', ['itemIds' => $ids]));
+        $other = $DB->get_field_sql(
+            "SELECT g.id FROM {groups} g JOIN {groups_members} gm ON gm.groupid = g.id
+              WHERE g.courseid = :courseid AND gm.userid = :userid ORDER BY g.id DESC",
+            ['courseid' => $this->course->id, 'userid' => $this->student->id],
+            IGNORE_MULTIPLE
+        );
+        groups_remove_member($other, $this->student->id);
+
+        $own = $this->payload($this->api('GET', $this->path . '/responses/' . $created['id']));
+        $this->assertCount(2, $own['itemIds']);
+        $this->assertSame(204, $this->api('DELETE', $this->path . '/responses/' . $created['id'])->getStatusCode());
+    }
+
+    /**
+     * Votes only for suggestions of another group are hidden from the moderator of a group: no response, no count.
+     */
+    public function test_response_with_hidden_votes_only(): void {
+        $groupteacher = $this->setup_groups(['method' => 'votes']);
+        $this->setUser($this->student);
+        $items = array_column($this->payload($this->api('GET', $this->path))['items'], 'id', 'text');
+        $voted = $this->api('PUT', $this->path . '/items/' . $items['Group two'] . '/vote', ['value' => 1]);
+        $this->assertSame(204, $voted->getStatusCode(), (string) $voted->getBody());
+        $this->setUser($this->teacher);
+        $all = $this->payload($this->api('GET', $this->path . '/responses'))['items'];
+        $this->assertCount(1, $all);
+        $responseid = $all[0]['id'];
+
+        $this->setUser($groupteacher);
+        $this->assertSame([], $this->payload($this->api('GET', $this->path . '/responses'))['items']);
+        $this->assert_problem($this->api('GET', $this->path . '/responses/' . $responseid), 404);
+        $this->assertSame(0, $this->payload($this->api('GET', $this->path . '/results'))['responses']);
+        $page = (new ranking())->get_page($this->page->id);
+        [, $rankings] = (new ranking())->export_results_csv(
+            $page,
+            \core\context\module::instance($this->mootimeter->cmid),
+            \mod_mootimeter\local\access::for_page($page),
+        );
+        $this->assertSame([], $rankings['rows']);
+    }
+
+    /**
      * Moderators manage the statements, the results show the correct order to moderators.
      */
     public function test_items_and_results(): void {
@@ -111,7 +212,16 @@ final class ranking_test extends route_testcase {
         $this->payload($this->api('PATCH', $this->path, ['useCorrectOrder' => true]));
 
         $this->setUser($this->student);
-        $this->api('POST', $this->path . '/responses', ['itemIds' => $ids]);
+        // Participants know the statements by public ids, their order does not reveal the correct order.
+        $publicids = array_column($this->payload($this->api('GET', $this->path))['items'], 'id');
+        $this->assertEmpty(array_intersect($ids, $publicids));
+        $text = array_column($this->payload($this->api('GET', $this->path))['items'], 'text', 'id');
+        $ranked = [array_search('First', $text, true), array_search('Second', $text, true)];
+        $created = $this->payload($this->api('POST', $this->path . '/responses', ['itemIds' => $ranked]));
+        $this->assertSame($ranked, $created['itemIds']);
+        // The number of correct places would reveal the correct order before the results are published.
+        $this->assertNull($created['correctCount']);
+        $this->assertNull($this->payload($this->api('GET', $this->path . '/responses/' . $created['id']))['correctCount']);
         $this->assertFalse($this->payload($this->api('GET', $this->path . '/results'))['available']);
 
         $this->setUser($this->teacher);
@@ -142,7 +252,8 @@ final class ranking_test extends route_testcase {
 
         $this->setUser($this->student);
         $this->assert_problem($this->api('PATCH', $this->path . '/items/' . $item['id'], ['text' => 'X']), 403, 'nopermissions');
-        $this->assertSame(204, $this->api('PUT', $this->path . '/items/' . $item['id'] . '/vote', ['value' => 1])->getStatusCode());
+        $publicid = $this->payload($this->api('GET', $this->path))['items'][0]['id'];
+        $this->assertSame(204, $this->api('PUT', $this->path . '/items/' . $publicid . '/vote', ['value' => 1])->getStatusCode());
         $payload = $this->payload($this->api('GET', $this->path));
         $this->assertSame([1, 1, 0], [$payload['items'][0]['myVote'], $payload['items'][0]['score'], $payload['upvotesLeft']]);
 
@@ -158,5 +269,40 @@ final class ranking_test extends route_testcase {
      */
     public function test_routes_are_scoped(): void {
         $this->assert_routes_are_scoped([pages::class, items::class, responses::class]);
+    }
+
+    /**
+     * A request without the list of the statements must not delete them, an empty list does.
+     */
+    public function test_replace_items_without_list(): void {
+        $this->setUser($this->teacher);
+        $path = $this->path . '/items';
+        $this->api('PUT', $path, ['items' => [['text' => 'First'], ['text' => 'Second']]]);
+        foreach ([['other' => 1], [], ['items' => null], ['items' => 'x']] as $body) {
+            $this->assertContains($this->api('PUT', $path, $body)->getStatusCode(), [400, 422]);
+        }
+        $this->assertCount(2, (new ranking())->get_items($this->page));
+        $this->assertSame([], $this->payload($this->api('PUT', $path, ['items' => []]))['items']);
+    }
+
+    /**
+     * The filters are applied to the statements, only moderators get the stored text to edit it.
+     */
+    public function test_statements_are_filtered(): void {
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        \filter_manager::reset_caches();
+        $text = '<span lang="en" class="multilang">Water & air</span><span lang="de" class="multilang">Wasser</span>';
+        (new ranking())->replace_items($this->page, [['text' => $text]]);
+
+        $this->setUser($this->student);
+        $item = $this->payload($this->api('GET', $this->path))['items'][0];
+        $this->assertSame(['Water & air', 'Water &amp; air'], [$item['text'], $item['textHtml']]);
+
+        $this->setUser($this->teacher);
+        $item = $this->payload($this->api('GET', $this->path))['items'][0];
+        $this->assertSame(['Water &amp; air'], [$item['textHtml']]);
+        $result = $this->payload($this->api('GET', $this->path . '/results'))['items'][0];
+        $this->assertSame(['Water & air', 'Water &amp; air'], [$result['text'], $result['textHtml']]);
     }
 }

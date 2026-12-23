@@ -57,4 +57,52 @@ final class restore_test extends \advanced_testcase {
         $this->assertTrue($helper->is_submission_open($newpage));
         $this->assertSame('Question', helper::get_tool_config($newpage, 'question'));
     }
+
+    /**
+     * A copied activity starts without the revealed solution and collects suggestions again.
+     */
+    public function test_restore_resets_state_of_tools(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course();
+        $mootimeter = $this->getDataGenerator()->create_module('mootimeter', ['course' => $course->id]);
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_mootimeter');
+        $helper = new helper();
+        $quizpage = $generator->create_page(['instance' => $mootimeter->id, 'tool' => 'quiz']);
+        $helper->set_tool_config($quizpage, 'showanswercorrection', '1');
+        $rankingpage = $generator->create_page(['instance' => $mootimeter->id, 'tool' => 'ranking']);
+        $helper->set_tool_config($rankingpage, 'source', 'participants');
+        $helper->set_tool_config($rankingpage, 'phase', 'rank');
+
+        $newcm = \core_courseformat\formatactions::cm($course)->duplicate((int) $mootimeter->cmid);
+
+        $pages = array_column($helper->get_pages((int) $newcm->instance), null, 'tool');
+        $this->assertEmpty(helper::get_tool_config($pages['quiz'], 'showanswercorrection'));
+        $this->assertSame('participants', helper::get_tool_config($pages['ranking'], 'source'));
+        $this->assertSame('collect', (new \mootimetertool_ranking\ranking())->get_phase($pages['ranking']));
+    }
+
+    /**
+     * Links to the activity inside the content of an info page lead to the copy.
+     */
+    public function test_restore_adjusts_links_of_info_pages(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course();
+        $mootimeter = $this->getDataGenerator()->create_module('mootimeter', ['course' => $course->id]);
+        $page = $this->getDataGenerator()->get_plugin_generator('mod_mootimeter')->create_page([
+            'instance' => $mootimeter->id,
+            'tool' => 'info',
+        ]);
+        $info = new \mootimetertool_info\info();
+        $link = fn(int $cmid): string => (new \core\url('/mod/mootimeter/view.php', ['id' => $cmid]))->out();
+        $info->save_content($page, '<a href="' . $link((int) $mootimeter->cmid) . '">Start</a>', FORMAT_HTML);
+
+        $newcm = \core_courseformat\formatactions::cm($course)->duplicate((int) $mootimeter->cmid);
+
+        $newpage = current($info->get_pages((int) $newcm->instance));
+        $this->assertSame('<a href="' . $link((int) $newcm->id) . '">Start</a>', $info->get_content($newpage)->content);
+    }
 }

@@ -11,8 +11,14 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
  */
 import React, { useEffect, useState } from "react";
 import { ApiError, post, put } from "@moodle/lms/mod_mootimeter/lib/api";
-import { Loading, Notification, QuestionHeader } from "@moodle/lms/mod_mootimeter/lib/components";
-import { useCollection, useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
+import { AnonymityHint, Loading, Notification, QuestionHeader, SubmitButton } from "@moodle/lms/mod_mootimeter/lib/components";
+import {
+  useCollection,
+  useFocusFallback,
+  useResource,
+  useStrings,
+  useSubmission
+} from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import QuestionCard, { AnsweredSeparator, startsAnswered } from "./card";
 import { COMPONENT } from "./types";
@@ -29,7 +35,7 @@ function QuestionList({ page, isModerator, answersVersion, refresh, data, order,
   if (!questions) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 63,
+      lineNumber: 65,
       columnNumber: 16
     }, this);
   }
@@ -53,13 +59,13 @@ function QuestionList({ page, isModerator, answersVersion, refresh, data, order,
   return /* @__PURE__ */ jsxDEV(Fragment, { children: [
     !shown.length && /* @__PURE__ */ jsxDEV("p", { className: "text-body-secondary", children: s.noquestions }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 88,
+      lineNumber: 90,
       columnNumber: 31
     }, this),
     /* @__PURE__ */ jsxDEV("ul", { className: "mootimetertool-qanda-list list-unstyled", "data-region": "questions", children: shown.map((question, index) => /* @__PURE__ */ jsxDEV(React.Fragment, { children: [
       startsAnswered(shown, index) && /* @__PURE__ */ jsxDEV(AnsweredSeparator, {}, void 0, false, {
         fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-        lineNumber: 92,
+        lineNumber: 94,
         columnNumber: 58
       }, this),
       /* @__PURE__ */ jsxDEV(
@@ -79,18 +85,18 @@ function QuestionList({ page, isModerator, answersVersion, refresh, data, order,
         false,
         {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-          lineNumber: 93,
+          lineNumber: 95,
           columnNumber: 25
         },
         this
       )
     ] }, question.id, true, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 91,
+      lineNumber: 93,
       columnNumber: 21
     }, this)) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 89,
+      lineNumber: 91,
       columnNumber: 13
     }, this),
     questions.totalPages > 1 && /* @__PURE__ */ jsxDEV("div", { className: "d-flex gap-2 justify-content-center", children: [
@@ -107,7 +113,7 @@ function QuestionList({ page, isModerator, answersVersion, refresh, data, order,
         false,
         {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-          lineNumber: 110,
+          lineNumber: 112,
           columnNumber: 21
         },
         this
@@ -118,7 +124,7 @@ function QuestionList({ page, isModerator, answersVersion, refresh, data, order,
         questions.totalPages
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-        lineNumber: 112,
+        lineNumber: 114,
         columnNumber: 21
       }, this),
       /* @__PURE__ */ jsxDEV(
@@ -134,25 +140,25 @@ function QuestionList({ page, isModerator, answersVersion, refresh, data, order,
         false,
         {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-          lineNumber: 113,
+          lineNumber: 115,
           columnNumber: 21
         },
         this
       )
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 109,
+      lineNumber: 111,
       columnNumber: 17
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-    lineNumber: 87,
+    lineNumber: 89,
     columnNumber: 9
   }, this);
 }
 __name(QuestionList, "QuestionList");
 function Content(props) {
-  const { page, settingsVersion, answersVersion, refresh } = props;
+  const { page, isModerator, settingsVersion, answersVersion, refresh } = props;
   const s = useStrings(COMPONENT, [
     "ask",
     "askquestion",
@@ -161,44 +167,38 @@ function Content(props) {
     "order_top",
     "order_new",
     "votesleft",
-    "questionsleft"
+    "questionsleft",
+    "namevisible"
   ]);
   const data = useResource(COMPONENT, `/pages/${page.id}`, [settingsVersion, answersVersion]);
   const [text, setText] = useState("");
-  const [problem, setProblem] = useState("");
+  const submission = useSubmission(page.submissionOpen, page.closesAt);
   const [order, setOrder] = useState("top");
+  const canask = page.submissionOpen && data !== null && (data.questionsLeft === null || data.questionsLeft > 0);
+  const toolbar = useFocusFallback(canask);
   if (!data) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 138,
+      lineNumber: 142,
       columnNumber: 16
     }, this);
   }
   const ask = /* @__PURE__ */ __name(async (e) => {
     e.preventDefault();
-    try {
-      await post(COMPONENT, `/pages/${page.id}/questions`, { text });
+    if (await submission.run(() => post(COMPONENT, `/pages/${page.id}/questions`, { text }))) {
       setText("");
-      setProblem("");
       refresh();
-    } catch (error) {
-      if (error instanceof ApiError && [409, 422].includes(error.status)) {
-        setProblem(error.message);
-      } else {
-        displayError(error);
-      }
     }
   }, "ask");
   const fill = /* @__PURE__ */ __name((template, value) => template.replace("{$a}", String(value)), "fill");
-  const canask = page.submissionOpen && (data.questionsLeft === null || data.questionsLeft > 0);
   return /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-colcontent-preview mootimeter-width-m mootimetertool-qanda", children: [
-    /* @__PURE__ */ jsxDEV(QuestionHeader, { page, children: problem && /* @__PURE__ */ jsxDEV(Notification, { type: "warning", icon: "fa-exclamation", text: problem }, void 0, false, {
+    /* @__PURE__ */ jsxDEV(QuestionHeader, { page, children: submission.problem && /* @__PURE__ */ jsxDEV(Notification, { type: "warning", icon: "fa-exclamation", text: submission.problem }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 162,
-      columnNumber: 29
+      lineNumber: 157,
+      columnNumber: 40
     }, this) }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 161,
+      lineNumber: 156,
       columnNumber: 13
     }, this),
     canask && /* @__PURE__ */ jsxDEV("form", { onSubmit: ask, className: "mootimetertool-qanda-ask", children: [
@@ -213,14 +213,14 @@ function Content(props) {
           value: text,
           onChange: (e) => {
             setText(e.target.value);
-            setProblem("");
+            submission.setProblem("");
           }
         },
         void 0,
         false,
         {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-          lineNumber: 167,
+          lineNumber: 162,
           columnNumber: 21
         },
         this
@@ -231,25 +231,30 @@ function Content(props) {
           data.questionsLeft !== null && ` \xB7 ${fill(s.questionsleft, data.questionsLeft)}`
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-          lineNumber: 180,
+          lineNumber: 175,
           columnNumber: 25
         }, this),
-        /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "mootimeter-btn", disabled: !text.trim(), children: s.ask }, void 0, false, {
+        /* @__PURE__ */ jsxDEV(SubmitButton, { label: s.ask, busy: submission.busy, disabled: !text.trim(), className: "mootimeter-btn" }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-          lineNumber: 184,
+          lineNumber: 179,
           columnNumber: 25
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-        lineNumber: 179,
+        lineNumber: 174,
+        columnNumber: 21
+      }, this),
+      /* @__PURE__ */ jsxDEV(AnonymityHint, { page, isModerator, named: s.namevisible }, void 0, false, {
+        fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
+        lineNumber: 181,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 166,
+      lineNumber: 161,
       columnNumber: 17
     }, this),
-    /* @__PURE__ */ jsxDEV("div", { className: "mootimetertool-qanda-toolbar", children: [
+    /* @__PURE__ */ jsxDEV("div", { className: "mootimetertool-qanda-toolbar", ref: toolbar, tabIndex: -1, children: [
       !page.anonymousMode && /* @__PURE__ */ jsxDEV("div", { className: "btn-group btn-group-sm", role: "group", "aria-label": s.order, children: ["top", "new"].map((value) => /* @__PURE__ */ jsxDEV(
         "button",
         {
@@ -263,33 +268,33 @@ function Content(props) {
         false,
         {
           fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-          lineNumber: 194,
+          lineNumber: 190,
           columnNumber: 29
         },
         this
       )) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-        lineNumber: 192,
+        lineNumber: 188,
         columnNumber: 21
       }, this),
       data.votesLeft !== null && /* @__PURE__ */ jsxDEV("span", { className: "small", "data-region": "votesleft", "aria-live": "polite", children: fill(s.votesleft, data.votesLeft) }, void 0, false, {
         fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-        lineNumber: 207,
+        lineNumber: 203,
         columnNumber: 21
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 189,
+      lineNumber: 185,
       columnNumber: 13
     }, this),
-    /* @__PURE__ */ jsxDEV(QuestionList, { ...props, data, order, onProblem: setProblem }, void 0, false, {
+    /* @__PURE__ */ jsxDEV(QuestionList, { ...props, data, order, onProblem: submission.setProblem }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-      lineNumber: 211,
+      lineNumber: 207,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/tools/qanda/js/esm/src/content.tsx",
-    lineNumber: 160,
+    lineNumber: 155,
     columnNumber: 9
   }, this);
 }

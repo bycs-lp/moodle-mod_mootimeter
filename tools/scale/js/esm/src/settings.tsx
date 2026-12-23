@@ -23,14 +23,14 @@
  */
 
 import React from 'react';
-import {patch, put} from '@moodle/lms/mod_mootimeter/lib/api';
+import {etagOf, patch, put} from '@moodle/lms/mod_mootimeter/lib/api';
 import {
-    AnonymousModeSetting, CheckboxSetting, Loading, Notification, NumberSetting, TextSetting, TransparentButton,
+    AnonymousModeSetting, CheckboxSetting, IconTextButton, Loading, Notification, NumberSetting, TextSetting, TransparentButton,
 } from '@moodle/lms/mod_mootimeter/lib/components';
 import {useResource, useStrings} from '@moodle/lms/mod_mootimeter/lib/hooks';
 import {confirmDelete, displayError} from '@moodle/lms/mod_mootimeter/lib/moodle';
 import type {ToolViewProps} from '@moodle/lms/mod_mootimeter/lib/types';
-import {COMPONENT, type ScaleData} from './types';
+import {COMPONENT, MAX_LENGTH, type ScaleData} from './types';
 
 type Item = {id?: number; text: string};
 
@@ -54,7 +54,10 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
 
     const save = (body: Record<string, unknown>) => patch(COMPONENT, `/pages/${page.id}`, body).then(refresh);
     const items: Item[] = data.statements.map(({id, text}) => ({id, text}));
-    const saveStatements = (changed: Item[]) => put(COMPONENT, `/pages/${page.id}/statements`, {items: changed}).then(refresh);
+    // The list is replaced as a whole: the change is based on the loaded list and fails if the list is outdated.
+    const etag = etagOf(data);
+    const saveStatements = (changed: Item[], draftEtag = etag) =>
+        put(COMPONENT, `/pages/${page.id}/statements`, {items: changed}, {ifMatch: draftEtag}).then(refresh);
     const move = (index: number, offset: number) => {
         const changed = [...items];
         [changed[index], changed[index + offset]] = [changed[index + offset], changed[index]];
@@ -87,6 +90,7 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                     value={data[key]}
                     label={s[key.toLowerCase()]}
                     placeholder={s[key.toLowerCase()]}
+                    maxLength={MAX_LENGTH}
                     onSave={(value) => save({[key]: value})}
                 />
             ))}
@@ -100,7 +104,12 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                             value={item.text}
                             label={`${s.statement} ${index + 1}`}
                             placeholder={s.statement_placeholder}
-                            onSave={(text) => saveStatements(items.map((other, i) => (i === index ? {...other, text} : other)))}
+                            maxLength={MAX_LENGTH}
+                            etag={etag}
+                            onSave={(text, draftEtag) => saveStatements(
+                                items.map((other, i) => (i === index ? {...other, text} : other)),
+                                draftEtag,
+                            )}
                         />
                         {index > 0 && <TransparentButton icon="fa-arrow-up" title={c.moveup} onClick={() => move(index, -1)} />}
                         {index < items.length - 1 && (
@@ -113,10 +122,7 @@ export default function Settings({page, settingsVersion, refresh}: ToolViewProps
                     </li>
                 ))}
             </ol>
-            <div className="button-icon-with-text mb-3" onClick={addStatement}>
-                <TransparentButton icon="fa-plus" title={s.addstatement} />
-                <p>{s.addstatement}</p>
-            </div>
+            <IconTextButton icon="fa-plus" text={s.addstatement} onClick={addStatement} className="mb-3" />
 
             <AnonymousModeSetting page={page} onStored={refresh} />
         </>

@@ -137,6 +137,26 @@ final class options_test extends route_testcase {
     }
 
     /**
+     * Replacing the options by the same ones changes no revision, the clients do not reload.
+     */
+    public function test_replace_options_unchanged(): void {
+        $quiz = new quiz();
+        $items = array_map(
+            fn(\stdClass $option): array => ['id' => (int) $option->id, 'text' => (string) $option->optiontext],
+            array_values($quiz->get_answer_options($this->page->id))
+        );
+        $settings = $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS);
+        $answers = $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_ANSWERS);
+
+        $quiz->replace_options($this->page, $items);
+
+        $this->assertSame($settings, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS));
+        $this->assertSame($answers, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_ANSWERS));
+        $quiz->replace_options($this->page, array_merge($items, [['text' => 'New']]));
+        $this->assertNotSame($settings, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS));
+    }
+
+    /**
      * Foreign option ids and too many new options are rejected.
      */
     public function test_replace_options_errors(): void {
@@ -151,5 +171,33 @@ final class options_test extends route_testcase {
         $this->assert_problem($this->api('PUT', $path, ['items' => $items]), 422, 'toomanyoptions');
 
         $this->assertSame(['', ''], $this->get_option_texts());
+    }
+
+    /**
+     * A request without the list of the options is incomplete, it must not delete the options.
+     */
+    public function test_replace_options_without_list(): void {
+        $this->setUser($this->teacher);
+        foreach ([['other' => 1], [], ['items' => null], ['items' => 'x']] as $body) {
+            $response = $this->api('PUT', '/pages/' . $this->page->id . '/options', $body);
+            $this->assertContains($response->getStatusCode(), [400, 422]);
+        }
+        $this->assertCount(2, $this->get_option_texts());
+    }
+
+    /**
+     * Saving an option without a change does not make the clients reload.
+     */
+    public function test_update_option_unchanged(): void {
+        $quiz = new quiz();
+        $option = current($quiz->get_answer_options($this->page->id));
+        $option = $quiz->update_option($this->page, $option, 'Text', true);
+        $revision = $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS);
+
+        $quiz->update_option($this->page, $option, 'Text', true);
+        $this->assertSame($revision, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS));
+
+        $quiz->update_option($this->page, $option, 'Other text', null);
+        $this->assertGreaterThan($revision, $quiz->get_data_changed((int) $this->page->id, quiz::CHANGE_SETTINGS));
     }
 }

@@ -299,9 +299,6 @@ function mootimeter_reset_course_form_defaults(stdClass $course): array {
 function mootimeter_reset_userdata(stdClass $data): array {
     $status = [];
 
-    // A reset course starts with open submissions.
-    (new \mod_mootimeter\helper())->open_submissions_in_course((int) $data->courseid);
-
     foreach (\mod_mootimeter\helper::get_installed_tools() as $tool) {
         if (!empty($data->{'reset_mootimetertool_' . $tool . '_answers'})) {
             $status = array_merge($status, \mod_mootimeter\helper::get_toolhelper($tool)->reset_userdata($data));

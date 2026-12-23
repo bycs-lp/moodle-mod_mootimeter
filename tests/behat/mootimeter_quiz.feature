@@ -52,6 +52,31 @@ Feature: Run a quiz in a mootimeter
     And I should see "\"Answer option\",Count,\"Correct answer\""
     And I should see "\"Student One\",4,"
 
+  Scenario: Teacher confirms deleting an option once a student answered
+    Given I am on the "Mootimeter 1" "mootimeter activity" page logged in as "teacher1"
+    And I click on ".mootimeter-radio-card[data-name='quiz']" "css_element"
+    And I set the field with xpath "(//input[@aria-label='Please enter an answer option.'])[1]" to "4"
+    And I press the tab key
+    And I set the field with xpath "(//input[@aria-label='Please enter an answer option.'])[2]" to "5"
+    And I press the tab key
+    And I click on "Click to show this page to participants." "button"
+    And I log out
+    And I am on the "Mootimeter 1" "mootimeter activity" page logged in as "student1"
+    And I should see "Teachers can see your name with your answer."
+    And I click on "//label[normalize-space(.)='4']" "xpath_element"
+    And I press "Submit answer"
+    And I should see "Answer stored successfully"
+    And I log out
+    When I am on the "Mootimeter 1" "mootimeter activity" page logged in as "teacher1"
+    And I click on "Show settings" "button"
+    And I click on "Delete: 4" "button"
+    Then I should see "The answers given for this option are deleted as well." in the ".modal.show" "css_element"
+    And I click on "Cancel" "button" in the ".modal.show" "css_element"
+    And "Delete: 4" "button" should exist
+    And I click on "Delete: 4" "button"
+    And I click on "Delete" "button" in the ".modal.show" "css_element"
+    And "Delete: 4" "button" should not exist
+
   @_file_upload
   Scenario: Teacher imports answer options from a CSV file
     Given I am on the "Mootimeter 1" "mootimeter activity" page logged in as "teacher1"

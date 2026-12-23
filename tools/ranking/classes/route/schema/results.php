@@ -40,7 +40,8 @@ class results extends schema_object implements referenced_object {
             'useCorrectOrder' => new field(param::BOOL, 'Whether the order of the list is the correct order.'),
             'items' => new list_of(new schema_object(content: [
                 'id' => new field(param::INT, 'Id of the statement.'),
-                'text' => new field(param::TEXT, 'The statement.'),
+                'text' => new field(param::TEXT, 'The statement as plain text.'),
+                'textHtml' => new field(param::RAW, 'The statement formatted with format_string().'),
                 'averagePosition' => new field(param::FLOAT, 'Average place, null without rankings.'),
                 'count' => new field(param::INT, 'Number of rankings.'),
                 'correctPosition' => new field(param::INT, 'Correct place, null without correct order.'),

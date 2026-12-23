@@ -160,6 +160,19 @@ function collideRects(a, b) {
   return a.x + a.x1 > b[0].x && a.x + a.x0 < b[1].x && a.y + a.y1 > b[0].y && a.y + a.y0 < b[1].y;
 }
 __name(collideRects, "collideRects");
+function seededRandom(text) {
+  let seed = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    seed = Math.imul(seed ^ text.charCodeAt(i), 16777619);
+  }
+  return () => {
+    seed = seed + 1831565813 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+__name(seededRandom, "seededRandom");
 function archimedeanSpiral(width, height) {
   const e = width / height;
   return (t) => {
@@ -198,12 +211,12 @@ function layoutCloud(words, { width, height, font, padding }) {
     const tags = [];
     let bounds = null;
     let i = -1;
-    const place = /* @__PURE__ */ __name((tag) => {
+    const place = /* @__PURE__ */ __name((tag, random) => {
       const startx = tag.x;
       const starty = tag.y;
       const maxdelta = Math.sqrt(width * width + height * height);
       const spiral = archimedeanSpiral(width, height);
-      const dt = Math.random() < 0.5 ? 1 : -1;
+      const dt = random() < 0.5 ? 1 : -1;
       let t = -dt;
       for (; ; ) {
         t += dt;
@@ -243,10 +256,11 @@ function layoutCloud(words, { width, height, font, padding }) {
       const start = Date.now();
       while (Date.now() - start < 50 && ++i < data.length && !state.stopped) {
         const d = data[i];
-        d.x = width * (Math.random() + 0.5) >> 1;
-        d.y = height * (Math.random() + 0.5) >> 1;
+        const random = seededRandom(d.text);
+        d.x = width * (random() + 0.5) >> 1;
+        d.y = height * (random() + 0.5) >> 1;
         cloudSprite(contextandratio, data, i, font);
-        if (d.hasText && place(d)) {
+        if (d.hasText && place(d, random)) {
           if (bounds) {
             cloudBounds(bounds, d);
           } else {
@@ -270,6 +284,7 @@ function layoutCloud(words, { width, height, font, padding }) {
 }
 __name(layoutCloud, "layoutCloud");
 export {
-  layoutCloud
+  layoutCloud,
+  seededRandom
 };
 //# sourceMappingURL=cloudlayout.dev.js.map

@@ -123,14 +123,30 @@ class wordcloud extends \mod_mootimeter\toolhelper {
      * @throws validation_exception|conflict_exception
      */
     public function submit_answer(\stdClass $page, string $text): \stdClass {
+        // The checks run while holding the lock, so the moderator can not change the state in between.
+        return self::with_lock(
+            self::page_lock_key((int) $page->id),
+            fn(): \stdClass => $this->submit_answer_locked($page, $text),
+        );
+    }
+
+    /**
+     * See {@see self::submit_answer()}, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param string $text
+     * @return \stdClass the new answer
+     * @throws validation_exception|conflict_exception
+     */
+    protected function submit_answer_locked(\stdClass $page, string $text): \stdClass {
         global $DB, $USER;
 
         $this->require_submission_open($page);
         $text = $this->validate_text($text);
-        $ownanswers = array_filter(
-            $this->get_answers(self::ANSWER_TABLE, $page->id),
-            fn(\stdClass $answer): bool => (int) $answer->usermodified === (int) $USER->id
-        );
+
+        // Parallel requests of the same user from several tabs or devices could exceed the limit without the lock.
+        $conditions = ['pageid' => $page->id, 'usermodified' => $USER->id];
+        $ownanswers = $DB->get_records(self::ANSWER_TABLE, $conditions, '', 'id, answer');
 
         $maxanswers = $this->get_max_answers($page);
         if ($maxanswers > 0 && count($ownanswers) >= $maxanswers) {
@@ -142,7 +158,7 @@ class wordcloud extends \mod_mootimeter\toolhelper {
             throw new conflict_exception('duplicateanswer', 'mootimetertool_wordcloud');
         }
 
-        [$answerid] = $this->store_answer(self::ANSWER_TABLE, [(object) ['pageid' => $page->id, 'answer' => $text]]);
+        $answerid = $this->store_answer(self::ANSWER_TABLE, [(object) ['pageid' => $page->id, 'answer' => $text]])[0];
         return $DB->get_record(self::ANSWER_TABLE, ['id' => $answerid], '*', MUST_EXIST);
     }
 
@@ -158,6 +174,23 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         global $DB;
         return $DB->get_record(self::ANSWER_TABLE, ['id' => $answerid, 'pageid' => $page->id])
             ?: throw new not_found_exception('answernotfound', 'mootimetertool_wordcloud', $answerid);
+    }
+
+    /**
+     * Get an answer of a page by its exported id, see {@see \mod_mootimeter\toolhelper::export_response_id()}.
+     *
+     * @param \stdClass $page
+     * @param int $id
+     * @return \stdClass
+     * @throws not_found_exception
+     */
+    public function get_answer_by_exported_id(\stdClass $page, int $id): \stdClass {
+        if (!$this->is_anonymous($page)) {
+            return $this->get_answer($page, $id);
+        }
+        $answers = $this->get_answers(self::ANSWER_TABLE, $page->id);
+        $answerid = $this->resolve_public_id($page, $id, array_keys($answers), 'response');
+        return $answers[$answerid] ?? throw new not_found_exception('answernotfound', 'mootimetertool_wordcloud', $id);
     }
 
     /**
@@ -177,7 +210,7 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         $DB->update_record(self::ANSWER_TABLE, $answer);
 
         $this->clear_caches($page->id);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
+        $this->notify_answers_changed($page, (int) $answer->usermodified);
         return $answer;
     }
 
@@ -214,10 +247,11 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         // The time of anonymous answers could be matched with the completion times of the participants.
         $anonymous = $this->is_anonymous($page);
         return array_map(fn(\stdClass $answer): array => [
-            'id' => (int) $answer->id,
+            'id' => $this->export_response_id($page, (int) $answer->id),
             'text' => (string) $answer->answer,
             'fullName' => $names[(int) $answer->usermodified],
             'createdAt' => $anonymous ? null : api_util::format_datetime((int) $answer->timecreated),
+            'createdAtText' => $anonymous ? null : api_util::format_userdate((int) $answer->timecreated),
         ], array_values($answers));
     }
 
@@ -266,8 +300,18 @@ class wordcloud extends \mod_mootimeter\toolhelper {
         $page = $access->get_page();
         $available = $this->can_view_results($page, $access->ismoderator);
         $words = [];
-        if ($available) {
+        if ($available && $access->get_visible_userids() === null) {
             foreach ($this->get_answers_grouped(self::ANSWER_TABLE, $page->id, self::ANSWER_COLUMN) as $text => $count) {
+                $words[] = ['text' => (string) $text, 'count' => $count];
+            }
+        } else if ($available) {
+            // In separate groups only the answers of the own groups are counted.
+            $counts = [];
+            $answers = $access->filter_visible($this->get_answers(self::ANSWER_TABLE, $page->id), fn($a) => $a->usermodified);
+            foreach ($answers as $answer) {
+                $counts[$answer->answer] = ($counts[$answer->answer] ?? 0) + 1;
+            }
+            foreach ($counts as $text => $count) {
                 $words[] = ['text' => (string) $text, 'count' => $count];
             }
         }
@@ -275,15 +319,22 @@ class wordcloud extends \mod_mootimeter\toolhelper {
     }
 
     #[\Override]
-    public function export_results_csv(\stdClass $page, context_module $context): array {
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
+        $records = $access->filter_visible(
+            $this->get_answers(self::ANSWER_TABLE, $page->id),
+            fn(\stdClass $answer): int => (int) $answer->usermodified
+        );
+        $counts = [];
+        foreach ($records as $answer) {
+            $counts[(string) $answer->answer] = ($counts[(string) $answer->answer] ?? 0) + 1;
+        }
         $summary = [];
-        foreach ($this->get_answers_grouped(self::ANSWER_TABLE, $page->id, self::ANSWER_COLUMN) as $text => $count) {
+        foreach ($counts as $text => $count) {
             $summary[] = [(string) $text, $count];
         }
         usort($summary, fn(array $a, array $b): int => $b[1] <=> $a[1] ?: strcmp($a[0], $b[0]));
 
         $answers = [];
-        $records = $this->get_answers(self::ANSWER_TABLE, $page->id);
         $timeformat = get_string('strftimedatetimeshortaccurate', 'core_langconfig');
         $anonymous = $this->is_anonymous($page);
         if ($anonymous) {

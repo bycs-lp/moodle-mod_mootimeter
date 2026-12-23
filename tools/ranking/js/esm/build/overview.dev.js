@@ -12,6 +12,7 @@ import { Fragment, jsxDEV } from "react/jsx-dev-runtime";
 import { remove } from "@moodle/lms/mod_mootimeter/lib/api";
 import { Loading, OverviewTable } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useCollection, useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
+import { plainText } from "@moodle/lms/mod_mootimeter/lib/moodle";
 import { COMPONENT } from "./types";
 function OverviewView({ page, settingsVersion, answersVersion, refresh }) {
   const s = useStrings("mod_mootimeter", ["delete_single_answer_dialog_title", "delete_single_answer_dialog_question"]);
@@ -21,11 +22,11 @@ function OverviewView({ page, settingsVersion, answersVersion, refresh }) {
   if (!data || !responses) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-      lineNumber: 45,
+      lineNumber: 46,
       columnNumber: 16
     }, this);
   }
-  const texts = Object.fromEntries(data.items.map((item) => [item.id, item.text]));
+  const texts = Object.fromEntries(data.items.map((item) => [item.id, plainText(item.textHtml)]));
   return /* @__PURE__ */ jsxDEV(
     OverviewTable,
     {
@@ -42,7 +43,7 @@ function OverviewView({ page, settingsVersion, answersVersion, refresh }) {
           /* @__PURE__ */ jsxDEV(
             "i",
             {
-              className: `icon fa ${vote.value > 0 ? "fa-thumbs-up" : "fa-thumbs-down"} fa-light`,
+              className: `icon fa ${vote.value > 0 ? "fa-thumbs-up" : "fa-thumbs-down"}`,
               title: vote.value > 0 ? t.voteup : t.votedown,
               "aria-label": vote.value > 0 ? t.voteup : t.votedown
             },
@@ -50,7 +51,7 @@ function OverviewView({ page, settingsVersion, answersVersion, refresh }) {
             false,
             {
               fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-              lineNumber: 65,
+              lineNumber: 66,
               columnNumber: 37
             },
             this
@@ -58,29 +59,29 @@ function OverviewView({ page, settingsVersion, answersVersion, refresh }) {
           texts[vote.itemId]
         ] }, vote.itemId, true, {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-          lineNumber: 64,
+          lineNumber: 65,
           columnNumber: 33
         }, this)) }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-          lineNumber: 62,
+          lineNumber: 63,
           columnNumber: 25
         }, this) : /* @__PURE__ */ jsxDEV("ol", { className: "mb-0 ps-3", children: row.itemIds.map((id) => /* @__PURE__ */ jsxDEV("li", { children: texts[id] }, id, false, {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-          lineNumber: 76,
+          lineNumber: 77,
           columnNumber: 54
         }, this)) }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-          lineNumber: 75,
+          lineNumber: 76,
           columnNumber: 25
         }, this),
         row.correctCount !== null && /* @__PURE__ */ jsxDEV("span", { className: "badge text-bg-light", children: t.correctcount.replace("{$a->count}", String(row.correctCount)).replace("{$a->total}", String(row.itemIds.length)) }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-          lineNumber: 80,
+          lineNumber: 81,
           columnNumber: 25
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-        lineNumber: 60,
+        lineNumber: 61,
         columnNumber: 17
       }, this)
     },
@@ -88,7 +89,7 @@ function OverviewView({ page, settingsVersion, answersVersion, refresh }) {
     false,
     {
       fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/overview.tsx",
-      lineNumber: 50,
+      lineNumber: 51,
       columnNumber: 9
     },
     this

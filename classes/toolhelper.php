@@ -17,6 +17,7 @@
 namespace mod_mootimeter;
 
 use core\context\module as context_module;
+use mod_mootimeter\local\access;
 
 /**
  * Base class of the tool helpers each mootimetertool subplugin implements.
@@ -187,15 +188,39 @@ abstract class toolhelper extends helper {
     }
 
     /**
+     * Get the settings of the tool that describe the progress of a page instead of its configuration.
+     *
+     * Copied pages and pages of a reset course start without them.
+     *
+     * @param bool $withanswers whether the page keeps the answers of the participants
+     * @return string[] names of the settings
+     */
+    public function get_state_settings(bool $withanswers): array {
+        return [];
+    }
+
+    /**
+     * Get the formatted texts of the tool that may contain links to be adjusted when an activity is restored.
+     *
+     * @return array[] list of [table, fields, name of the mapping of the records]
+     */
+    public function get_restore_decode_contents(): array {
+        return [];
+    }
+
+    /**
      * Get the results of a page for the CSV download.
      *
      * Each section is written as a header row followed by its rows, sections are separated by an empty row.
      *
+     * Only the answers of the participants the downloading user may see are included (separate groups).
+     *
      * @param \stdClass $page
      * @param context_module $context
+     * @param access $access access of the downloading user to the page
      * @return array list of sections with the keys columns (string[]) and rows (array[])
      */
-    public function export_results_csv(\stdClass $page, context_module $context): array {
+    public function export_results_csv(\stdClass $page, context_module $context, access $access): array {
         return [];
     }
 
@@ -222,14 +247,79 @@ abstract class toolhelper extends helper {
      * @return array the answers in a pseudo-random order
      */
     public function order_anonymously(\stdClass $page, array $items, \Closure $idof, string $salt = ''): array {
-        $key = get_config('mod_mootimeter', 'anonymousorderkey');
-        if (!$key) {
-            $key = random_string(32);
-            set_config('anonymousorderkey', $key, 'mod_mootimeter');
-        }
+        $key = self::get_secret_key();
         $rank = fn($item): string => hash_hmac('sha256', $page->id . ':' . $salt . ':' . $idof($item), $key);
         usort($items, fn($a, $b): int => strcmp($rank($a), $rank($b)));
         return $items;
+    }
+
+    /**
+     * Get the secret key of the site for pseudo-random orders and public ids.
+     *
+     * @return string
+     */
+    protected static function get_secret_key(): string {
+        global $DB;
+
+        $key = get_config('mod_mootimeter', 'anonymousorderkey');
+        if ($key) {
+            return $key;
+        }
+        // Public ids handed out with one key can not be resolved with another one, so the key is created only once.
+        return self::with_lock('anonymousorderkey', function () use ($DB): string {
+            $conditions = ['plugin' => 'mod_mootimeter', 'name' => 'anonymousorderkey'];
+            $key = $DB->get_field('config_plugins', 'value', $conditions);
+            if (!$key) {
+                $key = random_string(32);
+                set_config('anonymousorderkey', $key, 'mod_mootimeter');
+            }
+            return $key;
+        });
+    }
+
+    /**
+     * Get the public id of a record of a page, e.g. for participants who must not learn the order the records were
+     * created in from their ids.
+     *
+     * @param \stdClass $page
+     * @param int $id
+     * @param string $kind kind of the record, gives records of different tables different public ids
+     * @return int a positive id, unique among the records of the page in practice
+     */
+    public function get_public_id(\stdClass $page, int $id, string $kind): int {
+        $hash = hash_hmac('sha256', $kind . ':' . $page->id . ':' . $id, self::get_secret_key());
+        // 30 bits fit into the integers of JavaScript and of the REST API on every platform.
+        return (int) hexdec(substr($hash, 0, 8)) % 0x3fffffff + 1;
+    }
+
+    /**
+     * Get the id of the record with the given public id.
+     *
+     * @param \stdClass $page
+     * @param int $publicid
+     * @param int[] $ids the ids of all records of the page of this kind
+     * @param string $kind
+     * @return int the id, 0 if no record has the public id
+     */
+    public function resolve_public_id(\stdClass $page, int $publicid, array $ids, string $kind): int {
+        foreach ($ids as $id) {
+            if ($this->get_public_id($page, (int) $id, $kind) === $publicid) {
+                return (int) $id;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Get the id of a response or answer as exported: anonymous pages use public ids, the ids would reveal the order
+     * of submission.
+     *
+     * @param \stdClass $page
+     * @param int $id
+     * @return int
+     */
+    public function export_response_id(\stdClass $page, int $id): int {
+        return $this->is_anonymous($page) ? $this->get_public_id($page, $id, 'response') : $id;
     }
 
     /**
@@ -287,19 +377,38 @@ abstract class toolhelper extends helper {
     }
 
     /**
+     * Get all pages of this tool in a course.
+     *
+     * The course reset and similar maintenance tasks must reach every page, independent of the visibility of the
+     * activities and pages for the current user.
+     *
+     * @param int $courseid
+     * @return \stdClass[]
+     */
+    public function get_pages_in_course(int $courseid): array {
+        global $DB;
+
+        return $DB->get_records_sql(
+            "SELECT p.*
+               FROM {mootimeter_pages} p
+               JOIN {mootimeter} m ON m.id = p.instance
+              WHERE m.course = :courseid AND p.tool = :tool",
+            ['courseid' => $courseid, 'tool' => $this->get_toolname()]
+        );
+    }
+
+    /**
      * Delete the answers of all pages of this tool in a course.
      *
      * @param \stdClass $data The data from the mform submission
      * @return array array of associative arrays representing the status of the course reset
      */
     public function reset_userdata(\stdClass $data): array {
-        foreach (get_all_instances_in_course('mootimeter', get_course($data->courseid)) as $instance) {
-            foreach ($this->get_pages($instance->id) as $page) {
-                if ($page->tool === $this->get_toolname()) {
-                    $this->delete_all_answers($page);
-                }
-            }
+        foreach ($this->get_pages_in_course((int) $data->courseid) as $page) {
+            $this->delete_all_answers($page);
         }
+        // Pages without answers start again with open submissions.
+        $this->open_submissions_in_course((int) $data->courseid, $this->get_toolname());
 
         $toolname = get_string('pluginname', 'mootimetertool_' . $this->get_toolname());
         return [

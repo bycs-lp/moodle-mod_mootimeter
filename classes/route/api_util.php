@@ -21,6 +21,12 @@ use core\router\schema\response\payload_response;
 use core\router\scope\scopeset;
 use core\router\util;
 use mod_mootimeter\exception\forbidden_exception;
+use mod_mootimeter\exception\precondition_failed_exception;
+use mod_mootimeter\exception\validation_exception;
+use mod_mootimeter\helper;
+use mod_mootimeter\local\access;
+use mod_mootimeter\toolhelper;
+use mod_mootimeter\route\parameters\header_if_match;
 use mod_mootimeter\route\parameters\header_sesskey;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -40,6 +46,9 @@ final class api_util {
     /** @var int Maximum number of items per page of a collection. */
     const MAX_PAGE_SIZE = 100;
 
+    /** @var \WeakMap|null Entity tag of each changed page record as committed by this request, see {@see self::change_page()}. */
+    private static ?\WeakMap $changedetags = null;
+
     /**
      * Require the session key for requests authenticated by the session cookie.
      *
@@ -58,6 +67,140 @@ final class api_util {
     }
 
     /**
+     * Get the entity tag of the settings of a page: it changes whenever the page, its settings or the tool specific
+     * data moderators edit change.
+     *
+     * @param \stdClass $page
+     * @return string
+     */
+    public static function get_page_etag(\stdClass $page): string {
+        return '"' . (new helper())->get_data_changed((int) $page->id, helper::CHANGE_SETTINGS) . '"';
+    }
+
+    /**
+     * Reject a change if the client loaded an outdated version of the page, see {@see header_if_match}.
+     *
+     * @param ServerRequestInterface $request
+     * @param \stdClass $page
+     * @throws precondition_failed_exception
+     */
+    public static function require_if_match(ServerRequestInterface $request, \stdClass $page): void {
+        if (!self::matches_page($request, $page)) {
+            throw new precondition_failed_exception('pagechanged', 'mod_mootimeter');
+        }
+    }
+
+    /**
+     * Whether the client loaded the current version of the page, also true if the request does not name a version.
+     *
+     * @param ServerRequestInterface $request
+     * @param \stdClass $page
+     * @return bool
+     */
+    private static function matches_page(ServerRequestInterface $request, \stdClass $page): bool {
+        $expected = trim($request->getHeaderLine(header_if_match::NAME));
+        return $expected === '' || $expected === '*' || $expected === self::get_page_etag($page);
+    }
+
+    /**
+     * Change a page: check the If-Match header and write in one transaction, while holding the lock of the page.
+     *
+     * The lock serialises the changes of moderators and the submissions of participants, so a check of the revision,
+     * of existing answers or of the statements of a page stays valid until the change is committed.
+     *
+     * The entity tag of the committed change is taken while still holding the lock and used by
+     * {@see self::with_page_etag()} for the same page record: a change of somebody else after the lock is released
+     * must not be covered by the entity tag the client gets together with the result of its change. The same applies to a
+     * change before: unchecked changes of an outdated page get no entity tag, so the next checked change is rejected.
+     *
+     * @param ServerRequestInterface $request
+     * @param \stdClass $page
+     * @param callable $change
+     * @param bool $checkifmatch whether the If-Match header is checked
+     * @return mixed the result of the change
+     */
+    public static function change_page(
+        ServerRequestInterface $request,
+        \stdClass $page,
+        callable $change,
+        bool $checkifmatch = true,
+    ): mixed {
+        return helper::with_lock(helper::page_lock_key((int) $page->id), function () use ($request, $page, $change, $checkifmatch) {
+            (new helper())->require_page($page);
+            if ($checkifmatch) {
+                self::require_if_match($request, $page);
+            }
+            $uptodate = self::matches_page($request, $page);
+            $result = (new helper())->transaction($change);
+            self::$changedetags ??= new \WeakMap();
+            self::$changedetags[$page] = $uptodate ? self::get_page_etag($page) : '';
+            return $result;
+        });
+    }
+
+    /**
+     * Add the entity tag of a page to a response.
+     *
+     * After a change of the page by this request it is the entity tag of the committed change, see
+     * {@see self::change_page()}.
+     *
+     * @param ResponseInterface $response
+     * @param \stdClass $page
+     * @return ResponseInterface
+     */
+    public static function with_page_etag(ResponseInterface $response, \stdClass $page): ResponseInterface {
+        $etag = self::$changedetags[$page] ?? self::get_page_etag($page);
+        return $etag === '' ? $response : $response->withHeader('ETag', $etag);
+    }
+
+    /**
+     * Get a collection of the answers or responses of a page.
+     *
+     * In the anonymous mode the requested sort order is ignored and the items get a pseudo-random order, the order of
+     * submission must stay hidden.
+     *
+     * @param ServerRequestInterface $request
+     * @param toolhelper $tool
+     * @param \stdClass $page
+     * @param array[] $items exported answers or responses with the key id
+     * @param array $sortfields sort field of the request => key of the items
+     * @return array see {@see self::collection()}
+     */
+    public static function answer_collection(
+        ServerRequestInterface $request,
+        toolhelper $tool,
+        \stdClass $page,
+        array $items,
+        array $sortfields,
+    ): array {
+        if ($tool->is_anonymous($page)) {
+            $items = $tool->order_anonymously($page, $items, fn(array $item): int => $item['id']);
+            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
+        }
+        return self::collection($request, $items, $sortfields);
+    }
+
+    /**
+     * Require that the current user may access an answer: moderators the answers of the groups they may see,
+     * participants their own.
+     *
+     * Guests share one account, so an answer of a guest belongs to no single guest.
+     *
+     * @param access $access
+     * @param int $userid author of the answer
+     * @throws forbidden_exception
+     */
+    public static function require_own_or_moderator(access $access, int $userid): void {
+        global $USER;
+
+        $visible = $access->get_visible_userids();
+        $own = $userid === (int) $USER->id && !isguestuser();
+        if (!$own && (!$access->ismoderator || ($visible !== null && !in_array($userid, $visible, true)))) {
+            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
+        }
+    }
+
+    /**
      * Get the parsed JSON body of the request.
      *
      * @param ServerRequestInterface $request
@@ -65,6 +208,26 @@ final class api_util {
      */
     public static function get_body(ServerRequestInterface $request): array {
         return (array) $request->getParsedBody();
+    }
+
+    /**
+     * Get a list from the JSON body that replaces stored data.
+     *
+     * The list has to be sent, an incomplete request would delete everything otherwise.
+     *
+     * @param ServerRequestInterface $request
+     * @param string $field
+     * @return array
+     * @throws validation_exception
+     */
+    public static function get_required_list(ServerRequestInterface $request, string $field): array {
+        $list = self::get_body($request)[$field] ?? null;
+        if (!is_array($list)) {
+            throw new validation_exception('err_required', 'core_form', null, [
+                ['field' => $field, 'message' => get_string('err_required', 'core_form')],
+            ]);
+        }
+        return $list;
     }
 
     /**
@@ -96,10 +259,11 @@ final class api_util {
      * Return a 204 response.
      *
      * @param ResponseInterface $response
+     * @param \stdClass|null $page the changed page, its new entity tag is added
      * @return ResponseInterface
      */
-    public static function no_content(ResponseInterface $response): ResponseInterface {
-        return $response->withStatus(204);
+    public static function no_content(ResponseInterface $response, ?\stdClass $page = null): ResponseInterface {
+        return $page ? self::with_page_etag($response->withStatus(204), $page) : $response->withStatus(204);
     }
 
     /**
@@ -163,6 +327,16 @@ final class api_util {
             return 0;
         });
         return $items;
+    }
+
+    /**
+     * Format a time with the language and the time zone of the current user, like the rest of Moodle shows times.
+     *
+     * @param int $timestamp
+     * @return string
+     */
+    public static function format_userdate(int $timestamp): string {
+        return userdate($timestamp, get_string('strftimedatetimeshortaccurate', 'core_langconfig'));
     }
 
     /**

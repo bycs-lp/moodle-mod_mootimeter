@@ -40,6 +40,7 @@ class backup_mootimetertool_wordcloud_subplugin extends backup_subplugin {
             );
             $subpluginwrapper->add_child($subpluginwordcloudanswers);
             $subpluginwordcloudanswers->set_source_table('mootimetertool_wordcloud_answers', ['pageid' => backup::VAR_PARENTID]);
+            $subpluginwordcloudanswers->annotate_ids('user', 'usermodified');
         }
         return $subplugin;
     }

@@ -73,7 +73,11 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
         columnNumber: 25
       }, this),
       /* @__PURE__ */ jsxDEV("span", { className: "mootimetertool-ranking-text", children: [
-        item.text,
+        /* @__PURE__ */ jsxDEV(FormattedHtml, { html: item.textHtml }, void 0, false, {
+          fileName: "public/mod/mootimeter/tools/ranking/js/esm/src/results.tsx",
+          lineNumber: 81,
+          columnNumber: 29
+        }, this),
         (item.averagePosition !== null || item.score !== null) && /* @__PURE__ */ jsxDEV(
           "span",
           {

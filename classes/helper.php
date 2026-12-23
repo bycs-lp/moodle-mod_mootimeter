@@ -23,6 +23,8 @@ use core\plugin_manager;
 use core_cache\cache;
 use core_course\cm_info;
 use mod_mootimeter\exception\conflict_exception;
+use mod_mootimeter\exception\forbidden_exception;
+use mod_mootimeter\exception\not_found_exception;
 
 /**
  * Pages, settings and answers of mootimeter activities.
@@ -54,6 +56,21 @@ class helper {
     const COUNTDOWN_MIN = 5;
     /** @var int Longest countdown in seconds. */
     const COUNTDOWN_MAX = DAYSECS;
+
+    /** @var int Maximum length of a question, the length of the column value of the settings. */
+    const QUESTION_MAX_LENGTH = 1333;
+
+    /** @var int Seconds to wait for a lock before the request is rejected as conflict. */
+    const LOCK_TIMEOUT = 5;
+
+    /** @var array|null Revisions to increase once the running transaction is committed, null outside of transactions. */
+    private static ?array $deferredchanges = null;
+
+    /** @var array Completions to recalculate once the running transaction is committed, see {@see self::transaction()}. */
+    private static array $deferredcompletions = [];
+
+    /** @var bool[] Locks held by this request, keyed by resource. */
+    private static array $heldlocks = [];
 
     /**
      * Get the current time.
@@ -90,6 +107,19 @@ class helper {
     public function get_page(int $pageid): ?\stdClass {
         global $DB;
         return $DB->get_record('mootimeter_pages', ['id' => $pageid]) ?: null;
+    }
+
+    /**
+     * Require that a page still exists. Requests waiting for the lock of a page may find it deleted.
+     *
+     * @param \stdClass $page
+     * @throws not_found_exception
+     */
+    public function require_page(\stdClass $page): void {
+        global $DB;
+        if (!$DB->record_exists('mootimeter_pages', ['id' => $page->id])) {
+            throw new not_found_exception('pagenotfound', 'mod_mootimeter', $page->id);
+        }
     }
 
     /**
@@ -149,21 +179,25 @@ class helper {
         global $DB;
 
         $toolhelper = self::get_toolhelper($tool);
-        $maxsortorder = $DB->get_field_sql(
-            "SELECT MAX(sortorder) FROM {mootimeter_pages} WHERE instance = :instance",
-            ['instance' => $cm->instance]
-        );
-        $page = (object) [
-            'instance' => $cm->instance,
-            'tool' => $tool,
-            'title' => '',
-            'visible' => get_config('mod_mootimeter', 'default_new_page_visibility') ? self::PAGE_VISIBLE : self::PAGE_UNVISIBLE,
-            // Deleting pages leaves gaps, so the number of pages could collide with an existing sort order.
-            'sortorder' => $maxsortorder === null ? 0 : (int) $maxsortorder + 1,
-            'timecreated' => self::now(),
-            'timemodified' => self::now(),
-        ];
-        $page->id = $DB->insert_record('mootimeter_pages', $page);
+        // Pages created or moved at the same time would get the same sort order.
+        $page = self::with_lock(self::instance_lock_key((int) $cm->instance), function () use ($DB, $cm, $tool): \stdClass {
+            $maxsortorder = $DB->get_field_sql(
+                "SELECT MAX(sortorder) FROM {mootimeter_pages} WHERE instance = :instance",
+                ['instance' => $cm->instance]
+            );
+            $visible = get_config('mod_mootimeter', 'default_new_page_visibility');
+            $page = (object) [
+                'instance' => $cm->instance,
+                'tool' => $tool,
+                'visible' => $visible ? self::PAGE_VISIBLE : self::PAGE_UNVISIBLE,
+                // Deleting pages leaves gaps, so the number of pages could collide with an existing sort order.
+                'sortorder' => $maxsortorder === null ? 0 : (int) $maxsortorder + 1,
+                'timecreated' => self::now(),
+                'timemodified' => self::now(),
+            ];
+            $page->id = $DB->insert_record('mootimeter_pages', $page);
+            return $page;
+        });
 
         $toolhelper->hook_after_new_page_created($page);
         $this->notify_data_changed((int) $cm->instance, self::CHANGE_PAGELIST);
@@ -195,10 +229,23 @@ class helper {
     /**
      * Move a page to another position.
      *
+     * Callers inside a transaction acquire {@see self::instance_lock_key()} before the transaction, so the lock is held
+     * until the commit.
+     *
      * @param \stdClass $page
      * @param int $position zero based position in the list of all pages of the activity
      */
     public function move_page(\stdClass $page, int $position): void {
+        self::with_lock(self::instance_lock_key((int) $page->instance), fn() => $this->move_page_locked($page, $position));
+    }
+
+    /**
+     * Move a page to another position, see {@see self::move_page()}.
+     *
+     * @param \stdClass $page
+     * @param int $position
+     */
+    private function move_page_locked(\stdClass $page, int $position): void {
         global $DB;
 
         $pages = array_values(array_filter($this->get_pages($page->instance), fn($other) => $other->id != $page->id));
@@ -230,11 +277,15 @@ class helper {
         global $DB;
 
         $toolhelper = self::get_toolhelper($page->tool);
-        $transaction = $DB->start_delegated_transaction();
-        $toolhelper->delete_page_tool($page);
-        $DB->delete_records('mootimeter_tool_settings', ['pageid' => $page->id]);
-        $DB->delete_records('mootimeter_pages', ['id' => $page->id]);
-        $transaction->allow_commit();
+        // Under the lock of the page, an answer submitted at the same time must not be left behind.
+        self::with_lock(self::page_lock_key((int) $page->id), function () use ($DB, $toolhelper, $page): void {
+            $this->transaction(function () use ($DB, $toolhelper, $page): void {
+                $toolhelper->delete_page_tool($page);
+                $DB->delete_records('mootimeter_tool_settings', ['pageid' => $page->id]);
+                $DB->delete_records('mootimeter_pages', ['id' => $page->id]);
+            });
+            self::forget_tool_configs((int) $page->id);
+        });
 
         if ($fileareas = $toolhelper->get_file_areas()) {
             $contextid = \core\context\module::instance(self::get_cm_by_page($page)->id)->id;
@@ -252,6 +303,8 @@ class helper {
     /**
      * Store a setting of a page.
      *
+     * Storing the current value again changes nothing, so the clients do not reload their data.
+     *
      * @param \stdClass $page
      * @param string $name
      * @param string $value
@@ -261,25 +314,95 @@ class helper {
 
         $conditions = ['tool' => $page->tool, 'pageid' => $page->id, 'name' => $name];
         $record = $DB->get_record('mootimeter_tool_settings', $conditions);
+        if ($record && (string) $record->value === $value) {
+            return;
+        }
         if ($record) {
-            $record->value = $value;
-            $record->timemodified = self::now();
-            $DB->update_record('mootimeter_tool_settings', $record);
-        } else {
-            $DB->insert_record('mootimeter_tool_settings', (object) ($conditions + [
+            $DB->update_record('mootimeter_tool_settings', (object) [
+                'id' => $record->id,
                 'value' => $value,
                 'timemodified' => self::now(),
-            ]));
+            ]);
+        } else {
+            try {
+                $DB->insert_record('mootimeter_tool_settings', (object) ($conditions + [
+                    'value' => $value,
+                    'timemodified' => self::now(),
+                ]));
+            } catch (\dml_write_exception $exception) {
+                // A concurrent request stored the setting first, the unique index rejected the second insert.
+                $record = $DB->get_record('mootimeter_tool_settings', $conditions, 'id', MUST_EXIST);
+                $DB->update_record('mootimeter_tool_settings', (object) [
+                    'id' => $record->id,
+                    'value' => $value,
+                    'timemodified' => self::now(),
+                ]);
+            }
         }
 
-        $this->clear_caches($page->id);
+        self::forget_tool_configs((int) $page->id);
         $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
-        $this->notify_data_changed((int) $page->instance, self::CHANGE_PAGELIST);
+        if ($name === 'question') {
+            // The page list shows the question.
+            $this->notify_data_changed((int) $page->instance, self::CHANGE_PAGELIST);
+        }
+    }
+
+    /**
+     * Get all settings of a page, cached for the request.
+     *
+     * @param int $pageid
+     * @return string[] values keyed by name
+     */
+    protected static function get_page_configs(int $pageid): array {
+        global $DB;
+
+        $cache = cache::make('mod_mootimeter', 'toolsettings');
+        $settings = $cache->get($pageid);
+        if ($settings === false) {
+            $settings = array_map(
+                'strval',
+                $DB->get_records_menu('mootimeter_tool_settings', ['pageid' => $pageid], '', 'name, value')
+            );
+            $cache->set($pageid, $settings);
+        }
+        return $settings;
+    }
+
+    /**
+     * Load the settings of several pages with one query into the request cache.
+     *
+     * @param int[] $pageids
+     */
+    public static function preload_tool_configs(array $pageids): void {
+        global $DB;
+
+        $cache = cache::make('mod_mootimeter', 'toolsettings');
+        $missing = array_values(array_filter(array_map('intval', $pageids), fn(int $pageid): bool => !$cache->has($pageid)));
+        foreach (array_chunk($missing, 500) as $chunk) {
+            $settings = array_fill_keys($chunk, []);
+            $rs = $DB->get_recordset_list('mootimeter_tool_settings', 'pageid', $chunk, '', 'id, pageid, name, value');
+            foreach ($rs as $record) {
+                $settings[(int) $record->pageid][$record->name] = (string) $record->value;
+            }
+            $rs->close();
+            $cache->set_many($settings);
+        }
+    }
+
+    /**
+     * Forget the cached settings of pages after they changed.
+     *
+     * @param int ...$pageids
+     */
+    protected static function forget_tool_configs(int ...$pageids): void {
+        cache::make('mod_mootimeter', 'toolsettings')->delete_many($pageids);
     }
 
     /**
      * Get a setting of a page.
+     *
+     * All settings of a page are loaded with one query and cached for the request.
      *
      * @param \stdClass|int $pageorid
      * @param string $name
@@ -287,11 +410,8 @@ class helper {
      * @return string
      */
     public static function get_tool_config(\stdClass|int $pageorid, string $name, string $default = ''): string {
-        global $DB;
-
-        $pageid = is_object($pageorid) ? $pageorid->id : $pageorid;
-        $value = $DB->get_field('mootimeter_tool_settings', 'value', ['pageid' => $pageid, 'name' => $name]);
-        return $value === false || $value === null ? $default : (string) $value;
+        $pageid = (int) (is_object($pageorid) ? $pageorid->id : $pageorid);
+        return self::get_page_configs($pageid)[$name] ?? $default;
     }
 
     /**
@@ -326,8 +446,10 @@ class helper {
      * @return bool
      */
     public function has_answers(\stdClass $page): bool {
+        global $DB;
+
         $toolhelper = self::get_toolhelper($page->tool);
-        return $toolhelper->supports_answers() && !empty($this->get_answers($toolhelper->get_answer_table(), $page->id));
+        return $toolhelper->supports_answers() && $DB->record_exists($toolhelper->get_answer_table(), ['pageid' => $page->id]);
     }
 
     /**
@@ -349,19 +471,24 @@ class helper {
         }
         $pageid = (int) reset($records)->pageid;
 
-        $transaction = $DB->start_delegated_transaction();
-        if ($updateexisting) {
-            $DB->delete_records($table, ['pageid' => $pageid, 'usermodified' => $USER->id]);
-        }
-        $answerids = [];
-        foreach ($records as $record) {
-            $record->usermodified = $USER->id;
-            $record->timecreated = $record->timecreated ?? self::now();
-            // Not modified yet, 0 keeps the column usable with GREATEST().
-            $record->timemodified = 0;
-            $answerids[] = $DB->insert_record($table, $record);
-        }
-        $transaction->allow_commit();
+        // Concurrent submissions of the same user, e.g. from two tabs, must not both delete and insert.
+        $lock = self::page_lock_key($pageid);
+        $answerids = self::with_lock($lock, function () use ($DB, $USER, $table, $records, $pageid, $updateexisting): array {
+            $answerids = [];
+            $this->transaction(function () use ($DB, $USER, $table, $records, $pageid, $updateexisting, &$answerids): void {
+                if ($updateexisting) {
+                    $DB->delete_records($table, ['pageid' => $pageid, 'usermodified' => $USER->id]);
+                }
+                foreach ($records as $record) {
+                    $record->usermodified = $USER->id;
+                    $record->timecreated = $record->timecreated ?? self::now();
+                    // Not modified yet, 0 keeps the column usable with GREATEST().
+                    $record->timemodified = 0;
+                    $answerids[] = $DB->insert_record($table, $record);
+                }
+            });
+            return $answerids;
+        });
 
         $this->clear_caches($pageid);
         $this->notify_data_changed($pageid, self::CHANGE_ANSWERS);
@@ -391,14 +518,18 @@ class helper {
         if (!$toolhelper->supports_answers()) {
             return;
         }
-        $toolhelper->delete_answer_records($page, $conditions);
-        $this->clear_caches($page->id);
-        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
-        if (isset($conditions['usermodified'])) {
-            $this->update_completion((int) $page->instance, (int) $conditions['usermodified']);
-        } else {
-            $this->queue_completion_recalculation((int) $page->instance);
-        }
+        self::with_lock(self::page_lock_key((int) $page->id), fn() => $this->transaction(
+            function () use ($toolhelper, $page, $conditions): void {
+                $toolhelper->delete_answer_records($page, $conditions);
+                $this->notify_answers_changed($page, (int) ($conditions['usermodified'] ?? 0));
+                if (isset($conditions['usermodified'])) {
+                    $this->update_completion((int) $page->instance, (int) $conditions['usermodified']);
+                } else {
+                    $this->queue_completion_recalculation((int) $page->instance);
+                }
+            }
+        ));
+        $this->clear_caches((int) $page->id);
     }
 
     /**
@@ -431,7 +562,7 @@ class helper {
         global $DB;
 
         $cache = cache::make('mod_mootimeter', 'answers');
-        $cachekey = 'answers_' . $pageid;
+        $cachekey = $this->get_answers_cache_key('answers', $pageid);
         $records = $cache->get($cachekey);
         if ($records === false) {
             $records = $DB->get_records($table, ['pageid' => $pageid], 'id ASC');
@@ -452,7 +583,7 @@ class helper {
         global $DB;
 
         $cache = cache::make('mod_mootimeter', 'answers');
-        $cachekey = 'cnt_' . $pageid;
+        $cachekey = $this->get_answers_cache_key('cnt', $pageid);
         $counts = $cache->get($cachekey);
         if ($counts === false) {
             $sql = "SELECT $answercolumn AS answer, COUNT(*) AS cnt
@@ -468,30 +599,173 @@ class helper {
     /**
      * Remember that data changed. Clients compare the revisions to reload changed data.
      *
+     * Within {@see self::transaction()} the revision is increased after the commit, so clients never reload before the
+     * change is visible.
+     *
      * @param int $id instance id for the page list, page id otherwise
      * @param string $identifier one of the CHANGE_ constants
      */
     public function notify_data_changed(int $id, string $identifier): void {
-        // Milliseconds, so that clients notice several changes within the same second.
-        $revision = (int) di::get(clock::class)->now()->format('Uv');
-        cache::make('mod_mootimeter', 'lastupdated')->set('lastupdate_' . $identifier . '_' . $id, $revision);
+        if (self::$deferredchanges !== null) {
+            self::$deferredchanges[$identifier . '_' . $id] = [$id, $identifier];
+            return;
+        }
+        $cache = cache::make('mod_mootimeter', 'lastupdated');
+        $key = 'lastupdate_' . $identifier . '_' . $id;
+        // Milliseconds, so that clients notice several changes within the same second. The revision always increases,
+        // also for concurrent changes on several web servers within the same millisecond.
+        self::with_lock('revision_' . $identifier . '_' . $id, function () use ($cache, $key): void {
+            $cache->set($key, max((int) di::get(clock::class)->now()->format('Uv'), (int) $cache->get($key) + 1));
+        });
+    }
+
+    /**
+     * Remember that existing answers changed.
+     *
+     * Participants do not reload their page for every answer, so answers changed or deleted by somebody else count as a
+     * change of the settings, which every client reloads.
+     *
+     * @param \stdClass $page
+     * @param int $userid the author of the answers, 0 for several authors
+     */
+    public function notify_answers_changed(\stdClass $page, int $userid): void {
+        global $USER;
+
+        $this->notify_data_changed((int) $page->id, self::CHANGE_ANSWERS);
+        if ($userid !== (int) $USER->id) {
+            $this->notify_data_changed((int) $page->id, self::CHANGE_SETTINGS);
+        }
     }
 
     /**
      * Get the revision of data.
+     *
+     * Without a stored revision, e.g. after the caches have been purged, 0 is returned for every request until the data
+     * changes, so the clients reload the data once instead of with every poll.
      *
      * @param int $id instance id for the page list, page id otherwise
      * @param string $identifier one of the CHANGE_ constants
      * @return int
      */
     public function get_data_changed(int $id, string $identifier): int {
-        $cache = cache::make('mod_mootimeter', 'lastupdated');
-        $revision = $cache->get('lastupdate_' . $identifier . '_' . $id);
-        if ($revision === false) {
-            $this->notify_data_changed($id, $identifier);
-            $revision = $cache->get('lastupdate_' . $identifier . '_' . $id);
+        return (int) cache::make('mod_mootimeter', 'lastupdated')->get('lastupdate_' . $identifier . '_' . $id);
+    }
+
+    /**
+     * Get the key of cached answer data of a page.
+     *
+     * The key contains the revision of the answers, so data a concurrent request read before the answers changed is
+     * stored under an outdated key and never returned again.
+     *
+     * @param string $prefix kind of the cached data
+     * @param int $pageid
+     * @return string
+     */
+    protected function get_answers_cache_key(string $prefix, int $pageid): string {
+        return $prefix . '_' . $pageid . '_' . $this->get_data_changed($pageid, self::CHANGE_ANSWERS);
+    }
+
+    /**
+     * Run database changes in a transaction and increase the revisions of the changed data after the commit.
+     *
+     * @param callable $callback
+     * @return mixed the result of the callback
+     */
+    public function transaction(callable $callback): mixed {
+        global $DB;
+
+        $outer = self::$deferredchanges === null;
+        if ($outer) {
+            self::$deferredchanges = [];
+            self::$deferredcompletions = [];
         }
-        return (int) $revision;
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $result = $callback();
+            $transaction->allow_commit();
+        } catch (\Throwable $exception) {
+            if ($outer) {
+                self::$deferredchanges = null;
+                self::$deferredcompletions = [];
+            }
+            if ($transaction->is_disposed()) {
+                // The commit itself failed, the transaction has been disposed already.
+                throw $exception;
+            }
+            $transaction->rollback($exception);
+        }
+        if ($outer) {
+            $changes = self::$deferredchanges;
+            self::$deferredchanges = null;
+            foreach ($changes as [$id, $identifier]) {
+                $this->notify_data_changed($id, $identifier);
+            }
+            // Calculated after the revisions increased, otherwise the calculation reads the cached answers before the change.
+            $completions = self::$deferredcompletions;
+            self::$deferredcompletions = [];
+            foreach ($completions as [$instanceid, $userid]) {
+                $this->update_completion($instanceid, $userid);
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Run a callback while holding a lock, e.g. to check a limit and store an answer without a concurrent request.
+     *
+     * A lock already held by this request is not acquired again, so locked methods can call each other.
+     *
+     * @param string $resource name of the lock
+     * @param callable $callback
+     * @return mixed the result of the callback
+     * @throws conflict_exception if the lock is not available in time
+     */
+    public static function with_lock(string $resource, callable $callback): mixed {
+        if (isset(self::$heldlocks[$resource])) {
+            return $callback();
+        }
+        $lock = \core\lock\lock_config::get_lock_factory('mod_mootimeter')->get_lock($resource, self::LOCK_TIMEOUT);
+        if (!$lock) {
+            throw new conflict_exception('busy', 'mod_mootimeter');
+        }
+        self::$heldlocks[$resource] = true;
+        if (str_starts_with($resource, 'page_')) {
+            // Another request may have changed the settings while this one waited, the checks must see the new values.
+            self::forget_tool_configs((int) substr($resource, 5));
+        }
+        try {
+            return $callback();
+        } finally {
+            unset(self::$heldlocks[$resource]);
+            $lock->release();
+        }
+    }
+
+    /**
+     * Get the name of the lock of a page.
+     *
+     * The lock serialises all writes to a page: answers of participants (limits, one answer per user), changes of
+     * moderators (statements, options, settings, anonymous mode) and the submission state. Writes are short, so even
+     * a class submitting at once waits only milliseconds.
+     *
+     * @param int $pageid
+     * @return string
+     */
+    public static function page_lock_key(int $pageid): string {
+        return 'page_' . $pageid;
+    }
+
+    /**
+     * Get the name of the lock of the page list of an activity.
+     *
+     * The lock serialises changes of the order of the pages, which read and write the sort order of all pages. It is
+     * acquired before the lock of a page.
+     *
+     * @param int $instanceid id of the mootimeter instance
+     * @return string
+     */
+    public static function instance_lock_key(int $instanceid): string {
+        return 'instance_' . $instanceid;
     }
 
     /**
@@ -532,12 +806,21 @@ class helper {
     }
 
     /**
-     * Require that answers can be submitted to a page.
+     * Require that the current user can submit answers to a page.
+     *
+     * All guests share one user account, their answers would overwrite each other and every guest could change or
+     * delete the answers of all other guests. So guests can view pages, but not answer.
      *
      * @param \stdClass $page
+     * @throws forbidden_exception if the current user is a guest
+     * @throws not_found_exception if the page has been deleted meanwhile, e.g. while waiting for its lock
      * @throws conflict_exception if the submission is closed
      */
     public function require_submission_open(\stdClass $page): void {
+        if (isguestuser()) {
+            throw new forbidden_exception('guestsarenotallowed', 'error');
+        }
+        $this->require_page($page);
         if (!$this->is_submission_open($page)) {
             throw new conflict_exception('submissionclosed', 'mod_mootimeter');
         }
@@ -558,28 +841,49 @@ class helper {
     }
 
     /**
-     * Open the submissions of all pages of the activities in a course.
+     * Set the pages of a tool in all activities of a course back to their initial state, e.g. with open submissions.
      *
      * @param int $courseid
+     * @param string $tool
      */
-    public function open_submissions_in_course(int $courseid): void {
+    public function open_submissions_in_course(int $courseid, string $tool): void {
         global $DB;
 
-        [$insql, $params] = $DB->get_in_or_equal(self::SUBMISSION_STATE_SETTINGS, SQL_PARAMS_NAMED);
+        $names = array_merge(self::SUBMISSION_STATE_SETTINGS, self::get_toolhelper($tool)->get_state_settings(false));
+        [$insql, $params] = $DB->get_in_or_equal($names, SQL_PARAMS_NAMED);
         $pageids = $DB->get_fieldset_sql(
             "SELECT p.id
                FROM {mootimeter_pages} p
                JOIN {mootimeter} m ON m.id = p.instance
-              WHERE m.course = :courseid",
-            ['courseid' => $courseid]
+              WHERE m.course = :courseid AND p.tool = :tool",
+            ['courseid' => $courseid, 'tool' => $tool]
         );
         foreach (array_chunk($pageids, 500) as $chunk) {
             [$pagesql, $pageparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'page');
             $DB->delete_records_select('mootimeter_tool_settings', "pageid $pagesql AND name $insql", $pageparams + $params);
+            self::forget_tool_configs(...array_map('intval', $chunk));
             foreach ($chunk as $pageid) {
                 $this->notify_data_changed((int) $pageid, self::CHANGE_SETTINGS);
             }
         }
+    }
+
+    /**
+     * Change the submission state of a page while holding the lock of the page, in one transaction.
+     *
+     * Participants start the default countdown while moderators open or close the submission, the lock keeps a
+     * participant from opening a submission a moderator has just closed.
+     *
+     * @param \stdClass $page
+     * @param callable $change
+     * @return mixed the result of the change
+     */
+    protected function change_submission_state(\stdClass $page, callable $change): mixed {
+        return self::with_lock(self::page_lock_key((int) $page->id), function () use ($page, $change) {
+            // Another request may have changed the state while this one waited for the lock.
+            self::forget_tool_configs((int) $page->id);
+            return $this->transaction($change);
+        });
     }
 
     /**
@@ -589,6 +893,16 @@ class helper {
      * @param bool $open
      */
     public function set_submission_open(\stdClass $page, bool $open): void {
+        $this->change_submission_state($page, fn() => $this->apply_submission_open($page, $open));
+    }
+
+    /**
+     * Open or close the submission of a page, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param bool $open
+     */
+    protected function apply_submission_open(\stdClass $page, bool $open): void {
         // Once the submission is controlled, the default countdown must not start anymore.
         $this->set_tool_config($page, 'countdownautostarted', '1');
         $this->set_tool_config($page, 'submissionclosed', $open ? '0' : '1');
@@ -596,6 +910,8 @@ class helper {
         if ($open) {
             self::get_toolhelper($page->tool)->hook_submission_opened($page);
         }
+        // Correct answers only count for the completion while the submission is closed.
+        $this->queue_completion_recalculation((int) $page->instance);
     }
 
     /**
@@ -605,8 +921,20 @@ class helper {
      * @param int $seconds
      */
     public function start_countdown(\stdClass $page, int $seconds): void {
-        $this->set_submission_open($page, true);
+        $this->change_submission_state($page, fn() => $this->apply_countdown_start($page, $seconds));
+    }
+
+    /**
+     * Start a countdown, the caller holds the lock of the page.
+     *
+     * @param \stdClass $page
+     * @param int $seconds
+     */
+    protected function apply_countdown_start(\stdClass $page, int $seconds): void {
+        $this->apply_submission_open($page, true);
         $this->set_tool_config($page, 'closesat', (string) (self::now() + $seconds));
+        // The countdown closes the submission without any request, the completion is recalculated then.
+        $this->queue_completion_recalculation((int) $page->instance, self::now() + $seconds);
     }
 
     /**
@@ -615,8 +943,10 @@ class helper {
      * @param \stdClass $page
      */
     public function cancel_countdown(\stdClass $page): void {
-        $this->set_tool_config($page, 'countdownautostarted', '1');
-        $this->set_tool_config($page, 'closesat', '0');
+        $this->change_submission_state($page, function () use ($page): void {
+            $this->set_tool_config($page, 'countdownautostarted', '1');
+            $this->set_tool_config($page, 'closesat', '0');
+        });
     }
 
     /**
@@ -630,14 +960,27 @@ class helper {
     }
 
     /**
+     * Whether the default countdown of a page waits for the first participant.
+     *
+     * @param \stdClass $page
+     * @return bool
+     */
+    public function is_default_countdown_armed(\stdClass $page): bool {
+        return $this->get_default_countdown($page) && empty(self::get_tool_config($page, 'countdownautostarted'))
+            && $this->is_submission_open($page) && !$this->get_countdown_end($page);
+    }
+
+    /**
      * Set the countdown that starts when the first participant shows the page. It starts again after a change.
      *
      * @param \stdClass $page
      * @param int $seconds 0 for none
      */
     public function set_default_countdown(\stdClass $page, int $seconds): void {
-        $this->set_tool_config($page, 'countdowndefault', (string) $seconds);
-        $this->set_tool_config($page, 'countdownautostarted', '0');
+        $this->change_submission_state($page, function () use ($page, $seconds): void {
+            $this->set_tool_config($page, 'countdowndefault', (string) $seconds);
+            $this->set_tool_config($page, 'countdownautostarted', '0');
+        });
     }
 
     /**
@@ -649,13 +992,16 @@ class helper {
      * @return bool whether the countdown has been started
      */
     public function start_default_countdown(\stdClass $page): bool {
-        $seconds = $this->get_default_countdown($page);
-        $armed = $seconds && empty(self::get_tool_config($page, 'countdownautostarted'));
-        if (!$armed || !$this->is_submission_open($page) || $this->get_countdown_end($page)) {
+        if (!$this->is_default_countdown_armed($page)) {
             return false;
         }
-        $this->start_countdown($page, $seconds);
-        return true;
+        return $this->change_submission_state($page, function () use ($page): bool {
+            if (!$this->is_default_countdown_armed($page)) {
+                return false;
+            }
+            $this->apply_countdown_start($page, $this->get_default_countdown($page));
+            return true;
+        });
     }
 
     /**
@@ -666,11 +1012,15 @@ class helper {
      * @throws conflict_exception if no countdown is running
      */
     public function extend_countdown(\stdClass $page, int $seconds): void {
-        $end = $this->get_countdown_end($page);
-        if (!$end) {
-            throw new conflict_exception('nocountdown', 'mod_mootimeter');
-        }
-        $this->set_tool_config($page, 'closesat', (string) min($end + $seconds, self::now() + self::COUNTDOWN_MAX));
+        $this->change_submission_state($page, function () use ($page, $seconds): void {
+            $end = $this->get_countdown_end($page);
+            if (!$end) {
+                throw new conflict_exception('nocountdown', 'mod_mootimeter');
+            }
+            $closesat = min($end + $seconds, self::now() + self::COUNTDOWN_MAX);
+            $this->set_tool_config($page, 'closesat', (string) $closesat);
+            $this->queue_completion_recalculation((int) $page->instance, $closesat);
+        });
     }
 
     /**
@@ -683,7 +1033,7 @@ class helper {
         global $DB;
 
         $cache = cache::make('mod_mootimeter', 'answers');
-        $cachekey = 'users_' . $page->id;
+        $cachekey = $this->get_answers_cache_key('users', (int) $page->id);
         $userids = $cache->get($cachekey);
         if ($userids === false) {
             $userids = [];
@@ -713,12 +1063,18 @@ class helper {
     /**
      * Recalculate the completion of a user after the answers of the user changed.
      *
+     * Within {@see self::transaction()} the calculation runs after the commit and the increase of the revisions.
+     *
      * @param int $instanceid
      * @param int $userid
      */
     public function update_completion(int $instanceid, int $userid): void {
         global $CFG;
 
+        if (self::$deferredchanges !== null) {
+            self::$deferredcompletions[$instanceid . '_' . $userid] = [$instanceid, $userid];
+            return;
+        }
         $cm = self::get_cm_by_instance($instanceid);
         if (!self::uses_custom_completion($cm)) {
             return;
@@ -731,21 +1087,21 @@ class helper {
      * Recalculate the completion of all participants in the background after changes affecting everybody.
      *
      * @param int $instanceid
+     * @param int $runat time to run the recalculation, 0 for as soon as possible
      */
-    public function queue_completion_recalculation(int $instanceid): void {
+    public function queue_completion_recalculation(int $instanceid, int $runat = 0): void {
         $cm = self::get_cm_by_instance($instanceid);
         if (self::uses_custom_completion($cm)) {
-            \mod_mootimeter\task\recalculate_completion::queue((int) $cm->id);
+            \mod_mootimeter\task\recalculate_completion::queue((int) $cm->id, $runat);
         }
     }
 
     /**
-     * Clear the cached answers of a page.
+     * Invalidate the cached answers of a page by increasing the revision of its answers.
      *
      * @param int $pageid
      */
     public function clear_caches(int $pageid): void {
-        $cache = cache::make('mod_mootimeter', 'answers');
-        $cache->delete_many(['answers_' . $pageid, 'cnt_' . $pageid, 'users_' . $pageid]);
+        $this->notify_data_changed($pageid, self::CHANGE_ANSWERS);
     }
 }

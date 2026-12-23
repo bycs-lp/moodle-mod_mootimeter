@@ -14,6 +14,8 @@ import { CheckboxSetting, Divider, NumberSetting, TextSetting, TransparentButton
 import { useStrings } from "./lib/hooks";
 import { confirmDelete, displayError } from "./lib/moodle";
 import ToolComponent from "./toolcomponent";
+const QUESTION_MAX_LENGTH = 1333;
+const COUNTDOWN_STEP = 5;
 function SettingsPanel(props) {
   const { page, refresh, onDeleted } = props;
   const s = useStrings("mod_mootimeter", [
@@ -41,7 +43,7 @@ function SettingsPanel(props) {
     /* @__PURE__ */ jsxDEV("div", { className: "mootimeter-header-wrapper", children: [
       /* @__PURE__ */ jsxDEV("h4", { children: page.toolName }, void 0, false, {
         fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-        lineNumber: 73,
+        lineNumber: 79,
         columnNumber: 17
       }, this),
       /* @__PURE__ */ jsxDEV("div", { className: "d-flex", children: [
@@ -56,24 +58,24 @@ function SettingsPanel(props) {
           false,
           {
             fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-            lineNumber: 75,
+            lineNumber: 81,
             columnNumber: 21
           },
           this
         ),
         /* @__PURE__ */ jsxDEV(TransparentButton, { icon: "fa-trash", title: s.delete_page, onClick: deletePage }, void 0, false, {
           fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-          lineNumber: 80,
+          lineNumber: 86,
           columnNumber: 21
         }, this)
       ] }, void 0, true, {
         fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-        lineNumber: 74,
+        lineNumber: 80,
         columnNumber: 17
       }, this)
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-      lineNumber: 72,
+      lineNumber: 78,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(
@@ -82,25 +84,26 @@ function SettingsPanel(props) {
         value: page.question,
         label: s.question,
         placeholder: s.enter_question,
+        maxLength: QUESTION_MAX_LENGTH,
         onSave: (question) => save({ question })
       },
       void 0,
       false,
       {
         fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-        lineNumber: 84,
+        lineNumber: 90,
         columnNumber: 13
       },
       this
     ),
     /* @__PURE__ */ jsxDEV(Divider, {}, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-      lineNumber: 91,
+      lineNumber: 98,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV(ToolComponent, { specifier: page.components.settings, ...props }, void 0, false, {
       fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-      lineNumber: 93,
+      lineNumber: 100,
       columnNumber: 13
     }, this),
     page.supportsAnswers && /* @__PURE__ */ jsxDEV(Fragment, { children: [
@@ -109,13 +112,14 @@ function SettingsPanel(props) {
         {
           value: page.countdownDefaultSeconds,
           label: s.countdowndefault,
+          step: COUNTDOWN_STEP,
           onSave: (countdownDefaultSeconds) => save({ countdownDefaultSeconds })
         },
         void 0,
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-          lineNumber: 96,
+          lineNumber: 103,
           columnNumber: 17
         },
         this
@@ -131,7 +135,7 @@ function SettingsPanel(props) {
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-          lineNumber: 101,
+          lineNumber: 109,
           columnNumber: 17
         },
         this
@@ -147,19 +151,19 @@ function SettingsPanel(props) {
         false,
         {
           fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-          lineNumber: 106,
+          lineNumber: 114,
           columnNumber: 17
         },
         this
       )
     ] }, void 0, true, {
       fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-      lineNumber: 95,
+      lineNumber: 102,
       columnNumber: 38
     }, this)
   ] }, void 0, true, {
     fileName: "public/mod/mootimeter/js/esm/src/settingspanel.tsx",
-    lineNumber: 71,
+    lineNumber: 77,
     columnNumber: 9
   }, this);
 }

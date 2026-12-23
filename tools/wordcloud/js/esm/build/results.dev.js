@@ -14,7 +14,7 @@ import { getString } from "@moodle/lms/core/stringUtils";
 import { Loading } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useResource, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { notifyFilterContentUpdated } from "@moodle/lms/mod_mootimeter/lib/moodle";
-import { layoutCloud } from "./cloudlayout";
+import { layoutCloud, seededRandom } from "./cloudlayout";
 import { COMPONENT } from "./types";
 const MIN_FONT_SIZE = 16;
 const RATIO = 4;
@@ -39,7 +39,7 @@ const layoutWords = /* @__PURE__ */ __name((answers, width, height) => {
       text,
       count,
       multiplier: 1 + (RATIO - 1) * Math.pow(frequency, FREQUENCY_EXPONENT),
-      rotate: Math.random() > 0.8 ? -90 : 0
+      rotate: seededRandom(text)() > 0.8 ? -90 : 0
     };
   });
   const space = words.reduce((sum, word) => sum + word.text.length * CHAR_WIDTH * word.multiplier * word.multiplier, 0);
@@ -71,7 +71,7 @@ const layoutWords = /* @__PURE__ */ __name((answers, width, height) => {
   };
 }, "layoutWords");
 function ResultsView({ page, settingsVersion, answersVersion }) {
-  const s = useStrings("mootimetertool_wordcloud", ["no_answer_due_to_showteacherpermission", "no_answer"]);
+  const s = useStrings("mootimetertool_wordcloud", ["no_answer_due_to_showteacherpermission", "no_answer", "wordsnotshown"]);
   const results = useResource(COMPONENT, `/pages/${page.id}/results`, [settingsVersion, answersVersion]);
   const container = useRef(null);
   const [layout, setLayout] = useState(null);
@@ -124,16 +124,17 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
     }, this);
   }
   const listid = `mtmt_wordlist_${page.id}`;
+  const hidden = layout ? results.words.length - layout.words.length : 0;
   return /* @__PURE__ */ jsxDEV(
     "div",
     {
       className: "mootimeterfullwidth mootimeter-colcontent-preview mootimeter-width-xl",
       ref: container,
-      style: { display: "block" },
+      style: { display: "block", position: "relative" },
       children: [
         !results.words.length && /* @__PURE__ */ jsxDEV("p", { children: s.no_answer }, void 0, false, {
           fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-          lineNumber: 175,
+          lineNumber: 176,
           columnNumber: 39
         }, this),
         layout && /* @__PURE__ */ jsxDEV(Fragment, { children: [
@@ -156,7 +157,7 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
                   children: [
                     /* @__PURE__ */ jsxDEV("title", { children: `${word.text}: ${word.count}` }, void 0, false, {
                       fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-                      lineNumber: 195,
+                      lineNumber: 196,
                       columnNumber: 37
                     }, this),
                     word.text
@@ -166,13 +167,13 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
                 true,
                 {
                   fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-                  lineNumber: 187,
+                  lineNumber: 188,
                   columnNumber: 33
                 },
                 this
               )) }, void 0, false, {
                 fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-                lineNumber: 185,
+                lineNumber: 186,
                 columnNumber: 25
               }, this)
             },
@@ -180,24 +181,29 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
             false,
             {
               fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-              lineNumber: 178,
+              lineNumber: 179,
               columnNumber: 21
             },
             this
           ),
-          /* @__PURE__ */ jsxDEV("ul", { id: listid, className: "sr-only", children: layout.words.map((word) => /* @__PURE__ */ jsxDEV("li", { children: `${word.text}: ${word.count}` }, word.text, false, {
+          hidden > 0 && /* @__PURE__ */ jsxDEV("p", { className: "mootimeter-wordcloud-hidden small", children: s.wordsnotshown.replace("{$a}", String(hidden)) }, void 0, false, {
             fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
             lineNumber: 202,
-            columnNumber: 53
-          }, this)) }, void 0, false, {
-            fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-            lineNumber: 201,
-            columnNumber: 21
+            columnNumber: 36
           }, this)
         ] }, void 0, true, {
           fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-          lineNumber: 177,
+          lineNumber: 178,
           columnNumber: 17
+        }, this),
+        /* @__PURE__ */ jsxDEV("ul", { id: listid, className: "visually-hidden", children: results.words.map((word) => /* @__PURE__ */ jsxDEV("li", { children: `${word.text}: ${word.count}` }, word.text, false, {
+          fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
+          lineNumber: 209,
+          columnNumber: 46
+        }, this)) }, void 0, false, {
+          fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
+          lineNumber: 208,
+          columnNumber: 13
         }, this)
       ]
     },
@@ -205,7 +211,7 @@ function ResultsView({ page, settingsVersion, answersVersion }) {
     true,
     {
       fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/results.tsx",
-      lineNumber: 173,
+      lineNumber: 174,
       columnNumber: 9
     },
     this

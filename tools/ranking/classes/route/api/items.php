@@ -53,18 +53,11 @@ class items {
      * Export a statement for the current user.
      *
      * @param \stdClass $item
+     * @param access $access
      * @return array
      */
-    protected static function export(\stdClass $item): array {
-        global $USER;
-        return [
-            'id' => (int) $item->id,
-            'text' => (string) $item->text,
-            'suggested' => !empty($item->suggested),
-            'isOwn' => !empty($item->suggested) && (int) $item->usermodified === (int) $USER->id,
-            'myVote' => 0,
-            'score' => null,
-        ];
+    protected static function export(\stdClass $item, access $access): array {
+        return (new ranking())->export_item($item, $access) + ['myVote' => 0, 'score' => null];
     }
 
     /**
@@ -81,7 +74,10 @@ class items {
         description: 'Moderators add statements at the end of the list until rankings exist. Participants suggest '
             . 'statements in the collection phase, limited per participant. A statement that exists already, ignoring the '
             . 'case, is rejected.',
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -97,6 +93,7 @@ class items {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\item())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -121,9 +118,23 @@ class items {
         $ranking = new ranking();
         $text = (string) (api_util::get_body($request)['text'] ?? '');
 
-        $item = $access->ismoderator ? $ranking->add_item($mootimeterpage, $text) : $ranking->suggest_item($mootimeterpage, $text);
+        // Suggestions of participants do not depend on the version of the page the participant loaded.
+        $item = api_util::change_page(
+            $request,
+            $mootimeterpage,
+            fn() => $access->ismoderator
+                ? $ranking->add_item($mootimeterpage, $text, $access)
+                : $ranking->suggest_item($mootimeterpage, $text, $access),
+            $access->ismoderator,
+        );
 
-        return new payload_response(payload: self::export($item), request: $request, response: $response->withStatus(201));
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response->withStatus(201), $mootimeterpage);
+        return new payload_response(
+            payload: self::export($item, $access),
+            request: $request,
+            response: $response,
+        );
     }
 
     /**
@@ -140,7 +151,10 @@ class items {
         title: 'Correct a statement',
         description: 'Only moderators can change statements, also once rankings exist.',
         pathtypes: [new path_parameter(name: 'itemId', type: param::INT, description: 'Id of the statement.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         requestbody: new request_body(
             content: new payload_response_type(
                 schema: new schema_object(content: [
@@ -155,6 +169,7 @@ class items {
                 content: [new json_media_type(schema: new \mootimetertool_ranking\route\schema\item())],
             ),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\validation_response(),
@@ -170,13 +185,20 @@ class items {
         \stdClass $mootimeterpage,
     ): payload_response {
         api_util::require_sesskey($request);
-        access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'ranking')->require_moderator();
         $ranking = new ranking();
-        $item = $ranking->get_item($mootimeterpage, (int) $request->getAttribute('itemId'));
+        $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
+        $text = (string) (api_util::get_body($request)['text'] ?? '');
 
-        $item = $ranking->update_item($mootimeterpage, $item, (string) (api_util::get_body($request)['text'] ?? ''));
+        $item = api_util::change_page($request, $mootimeterpage, fn() => $ranking->update_item($mootimeterpage, $item, $text));
 
-        return new payload_response(payload: self::export($item), request: $request, response: $response);
+        // The entity tag is read before the payload, so it is never newer than the exported data.
+        $response = api_util::with_page_etag($response, $mootimeterpage);
+        return new payload_response(
+            payload: self::export($item, $access),
+            request: $request,
+            response: $response,
+        );
     }
 
     /**
@@ -224,7 +246,7 @@ class items {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
-        $item = $ranking->get_item($mootimeterpage, (int) $request->getAttribute('itemId'));
+        $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
 
         $ranking->vote($mootimeterpage, $item, (int) (api_util::get_body($request)['value'] ?? 0), $access->ismoderator);
 
@@ -246,10 +268,14 @@ class items {
         description: 'Moderators delete every statement, participants their own suggestions while the submission is open '
             . 'and the page collects statements. Statements can not be deleted once rankings exist.',
         pathtypes: [new path_parameter(name: 'itemId', type: param::INT, description: 'Id of the statement.')],
-        headerparams: [new \mod_mootimeter\route\parameters\header_sesskey()],
+        headerparams: [
+            new \mod_mootimeter\route\parameters\header_sesskey(),
+            new \mod_mootimeter\route\parameters\header_if_match(),
+        ],
         responses: [
             new \core\router\response\empty_response(),
             new \mod_mootimeter\route\response\unauthenticated_response(),
+            new \mod_mootimeter\route\response\precondition_failed_response(),
             new \mod_mootimeter\route\response\forbidden_response(),
             new \mod_mootimeter\route\response\not_found_response(),
             new \mod_mootimeter\route\response\conflict_response(),
@@ -273,19 +299,23 @@ class items {
         api_util::require_sesskey($request);
         $access = access::for_tool_page($mootimeterpage, 'ranking');
         $ranking = new ranking();
-        $item = $ranking->get_item($mootimeterpage, (int) $request->getAttribute('itemId'));
-        if (!$access->ismoderator) {
-            if (empty($item->suggested) || (int) $item->usermodified !== (int) $USER->id) {
-                throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
-            }
-            $access->require_submission_open_for_participants();
-            if ($ranking->get_phase($mootimeterpage) !== ranking::PHASE_COLLECT) {
-                throw new conflict_exception('notcollecting', 'mootimetertool_ranking');
-            }
+        $item = $ranking->get_item_for($access, (int) $request->getAttribute('itemId'));
+        if (!$access->ismoderator && (empty($item->suggested) || (int) $item->usermodified !== (int) $USER->id)) {
+            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
         }
 
-        $ranking->delete_item($mootimeterpage, $item);
+        // The state is checked while holding the lock, the moderator may close the submission meanwhile.
+        $delete = function () use ($access, $ranking, $mootimeterpage, $item): void {
+            if (!$access->ismoderator) {
+                $access->require_submission_open_for_participants();
+                if ($ranking->get_phase($mootimeterpage) !== ranking::PHASE_COLLECT) {
+                    throw new conflict_exception('notcollecting', 'mootimetertool_ranking');
+                }
+            }
+            $ranking->delete_item($mootimeterpage, $item);
+        };
+        api_util::change_page($request, $mootimeterpage, $delete, $access->ismoderator);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }

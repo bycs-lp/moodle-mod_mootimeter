@@ -28,7 +28,7 @@ defined('MOODLE_INTERNAL') || die();
 
 $string['pluginname'] = 'Poll';
 $string['poll'] = "Poll";
-$string['privacy:answerspath'] = 'Answer poll';
+$string['privacy:answerspath'] = 'Answers';
 $string['privacy:metadata:mootimetertool_poll_answers'] = 'The poll tool stores user answers.';
 $string['privacy:metadata:mootimetertool_poll_answers:optionid'] = 'Option ID';
 $string['privacy:metadata:mootimetertool_poll_answers:pageid'] = 'Page ID';

@@ -151,9 +151,60 @@ final class pages_test extends route_testcase {
         $this->assert_problem($this->api('PATCH', '/pages/' . $page->id, ['visible' => false]), 403, 'nopermissions');
 
         $this->setUser($this->teacher);
-        $this->assert_problem($this->api('PATCH', '/pages/' . $page->id, ['visible' => false], false), 403, 'invalidsesskey');
+        $this->assert_invalid_sesskey($this->api('PATCH', '/pages/' . $page->id, ['visible' => false], false));
 
         $this->assertEquals(helper::PAGE_VISIBLE, (new helper())->get_page($page->id)->visible);
+    }
+
+    /**
+     * A change with an invalid value stores nothing, also not the valid values of the same request.
+     */
+    public function test_update_page_is_atomic(): void {
+        $page = $this->create_page('wordcloud', true, 'Old question');
+
+        $this->setUser($this->teacher);
+        $this->assert_problem(
+            $this->api('PATCH', '/pages/' . $page->id, ['question' => 'New question', 'countdownSeconds' => 1]),
+            422,
+            'invalidcountdown'
+        );
+        $this->assertSame('Old question', helper::get_tool_config($page, 'question'));
+
+        $this->assert_problem(
+            $this->api('PATCH', '/pages/' . $page->id, ['question' => 'New question', 'countdownExtendSeconds' => 60]),
+            409,
+            'nocountdown'
+        );
+        $this->assertSame('Old question', helper::get_tool_config($page, 'question'));
+    }
+
+    /**
+     * A change based on an outdated version of the page is rejected instead of overwriting another change.
+     */
+    public function test_update_page_if_match(): void {
+        $clock = $this->mock_clock_with_frozen(1000);
+        $page = $this->create_page('wordcloud', true, 'Question');
+
+        $this->setUser($this->teacher);
+        $etag = $this->api('GET', '/pages/' . $page->id)->getHeaderLine('ETag');
+        $this->assertNotEmpty($etag);
+
+        // Another moderator changes the page meanwhile.
+        $clock->bump();
+        $changed = $this->api('PATCH', '/pages/' . $page->id, ['question' => 'Other change']);
+        $this->assertNotSame($etag, $changed->getHeaderLine('ETag'));
+
+        $this->assert_problem(
+            $this->api('PATCH', '/pages/' . $page->id, ['question' => 'Mine'], true, ['If-Match' => $etag]),
+            412,
+            'pagechanged'
+        );
+        $this->assertSame('Other change', helper::get_tool_config($page, 'question'));
+
+        $etag = $changed->getHeaderLine('ETag');
+        $response = $this->api('PATCH', '/pages/' . $page->id, ['question' => 'Mine'], true, ['If-Match' => $etag]);
+        $this->assert_valid_response($response);
+        $this->assertSame('Mine', helper::get_tool_config($page, 'question'));
     }
 
     /**
@@ -235,7 +286,33 @@ final class pages_test extends route_testcase {
         $this->assert_problem($this->api('DELETE', '/pages/' . $page->id . '/answers'), 403, 'nopermissions');
 
         $this->setUser($this->teacher);
-        $this->assert_valid_response($this->api('DELETE', '/pages/' . $page->id . '/answers'), 204);
+        $etag = fn(): string => $this->api('GET', '/pages/' . $page->id)->getHeaderLine('ETag');
+        $before = $etag();
+        $response = $this->api('DELETE', '/pages/' . $page->id . '/answers', null, true, ['If-Match' => $before]);
+        $this->assert_valid_response($response, 204);
+        // The teacher can save the next setting without reloading the page.
+        $this->assertSame($etag(), $response->getHeaderLine('ETag'));
+
+        // After a change of somebody else the page has to be reloaded first.
+        $response = $this->api('DELETE', '/pages/' . $page->id . '/answers', null, true, ['If-Match' => $before]);
+        $this->assert_valid_response($response, 204);
+        $this->assertSame('', $response->getHeaderLine('ETag'));
         $this->assertFalse((new helper())->has_answers($page));
+    }
+
+    /**
+     * A question longer than the column is rejected with the name of the field.
+     */
+    public function test_update_page_question_too_long(): void {
+        $page = $this->create_page('wordcloud', true, 'Before');
+        $this->setUser($this->teacher);
+
+        $path = '/pages/' . $page->id;
+        $response = $this->api('PATCH', $path, ['question' => str_repeat('ä', helper::QUESTION_MAX_LENGTH + 1)]);
+        $this->assert_problem($response, 422, 'maximumchars');
+        $this->assertSame('Before', helper::get_tool_config($page, 'question'));
+
+        $response = $this->api('PATCH', $path, ['question' => str_repeat('ä', helper::QUESTION_MAX_LENGTH)]);
+        $this->assertSame(200, $response->getStatusCode());
     }
 }

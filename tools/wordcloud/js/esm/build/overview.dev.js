@@ -14,7 +14,7 @@ import { patch, remove } from "@moodle/lms/mod_mootimeter/lib/api";
 import { Loading, OverviewTable, TransparentButton } from "@moodle/lms/mod_mootimeter/lib/components";
 import { useCollection, useStrings } from "@moodle/lms/mod_mootimeter/lib/hooks";
 import { displayError } from "@moodle/lms/mod_mootimeter/lib/moodle";
-import { COMPONENT } from "./types";
+import { COMPONENT, MAX_LENGTH } from "./types";
 function AnswerEditor({ pageid, row, onChanged }) {
   const s = useStrings("core", ["edit", "save", "cancel"]);
   const [editing, setEditing] = useState(false);
@@ -66,6 +66,7 @@ function AnswerEditor({ pageid, row, onChanged }) {
         className: "form-control form-control-sm me-1",
         "aria-label": s.edit,
         value: text,
+        maxLength: MAX_LENGTH,
         autoFocus: true,
         onChange: (e) => setText(e.target.value)
       },
@@ -80,12 +81,12 @@ function AnswerEditor({ pageid, row, onChanged }) {
     ),
     /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "btn btn-primary btn-sm me-1", children: s.save }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/overview.tsx",
-      lineNumber: 82,
+      lineNumber: 83,
       columnNumber: 13
     }, this),
     /* @__PURE__ */ jsxDEV("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: () => setEditing(false), children: s.cancel }, void 0, false, {
       fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/overview.tsx",
-      lineNumber: 83,
+      lineNumber: 84,
       columnNumber: 13
     }, this)
   ] }, void 0, true, {
@@ -101,7 +102,7 @@ function OverviewView({ page, answersVersion, refresh }) {
   if (!answers) {
     return /* @__PURE__ */ jsxDEV(Loading, {}, void 0, false, {
       fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/overview.tsx",
-      lineNumber: 99,
+      lineNumber: 100,
       columnNumber: 16
     }, this);
   }
@@ -118,7 +119,7 @@ function OverviewView({ page, answersVersion, refresh }) {
       onDelete: (row) => remove(COMPONENT, `/pages/${page.id}/answers/${row.id}`).then(refresh),
       renderAnswer: (row) => /* @__PURE__ */ jsxDEV(AnswerEditor, { pageid: page.id, row, onChanged: refresh }, row.id, false, {
         fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/overview.tsx",
-        lineNumber: 112,
+        lineNumber: 113,
         columnNumber: 36
       }, this)
     },
@@ -126,7 +127,7 @@ function OverviewView({ page, answersVersion, refresh }) {
     false,
     {
       fileName: "public/mod/mootimeter/tools/wordcloud/js/esm/src/overview.tsx",
-      lineNumber: 103,
+      lineNumber: 104,
       columnNumber: 9
     },
     this

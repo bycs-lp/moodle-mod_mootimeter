@@ -26,6 +26,9 @@ import type {OverviewRow} from '@moodle/lms/mod_mootimeter/lib/components';
 
 export const COMPONENT = 'mootimetertool_scale';
 
+// Mirrors mootimetertool_scale\scale::MAX_TEXT_LENGTH.
+export const MAX_LENGTH = 255;
+
 export type Statement = {
     id: number;
     text: string;

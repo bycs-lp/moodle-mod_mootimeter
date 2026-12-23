@@ -52,7 +52,7 @@ Feature: Rank statements in a mootimeter
     And I log out
     And I am on the "Mootimeter 1" "mootimeter activity" page logged in as "teacher1"
     And I click on "Show results page." "button"
-    And I should see "1 rankings" in the "[data-region='summary']" "css_element"
+    And I should see "Rankings: 1" in the "[data-region='summary']" "css_element"
     And I should see "Climate" in the "[data-region='results']" "css_element"
     And I should see "Energy" in the "[data-region='results']" "css_element"
     And I click on "Answer overview" "button"
@@ -110,6 +110,6 @@ Feature: Rank statements in a mootimeter
     And I click on "Vote up: Climate" "button"
     And I should see "0 up votes left"
     And I click on "Show results page." "button"
-    And I should see "Climate" in the "[data-region='results'] li:first-child" "css_element"
-    And I should see "Score: 2" in the "[data-region='results'] li:first-child" "css_element"
-    And I should see "Score: -1" in the "[data-region='results'] li:last-child" "css_element"
+    And I should see "Climate" in the "(//*[@data-region='results']//li)[1]" "xpath_element"
+    And I should see "Score: 2" in the "(//*[@data-region='results']//li)[1]" "xpath_element"
+    And I should see "Score: -1" in the "(//*[@data-region='results']//li)[last()]" "xpath_element"

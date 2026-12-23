@@ -16,6 +16,7 @@
 
 namespace mootimetertool_info\form;
 
+use mod_mootimeter\exception\conflict_exception;
 use mod_mootimeter\exception\forbidden_exception;
 use mootimetertool_info\info;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -53,15 +54,17 @@ final class edit_content_test extends \advanced_testcase {
      *
      * @param \stdClass $page
      * @param array $editor value of the editor
+     * @param string|null $before the content the user saw when opening the form, null for the stored one
      * @return edit_content
      */
-    private function submit(\stdClass $page, array $editor): edit_content {
+    private function submit(\stdClass $page, array $editor, ?string $before = null): edit_content {
         global $PAGE;
 
         // Each request starts with a fresh page, the enrolment may have set up the theme already.
         $PAGE = new \moodle_page();
         $form = new edit_content(null, null, 'post', '', null, true, edit_content::mock_ajax_submit([
             'pageid' => $page->id,
+            'contentversion' => sha1(FORMAT_HTML . ($before ?? (new info())->get_content($page)->content)),
             'content_editor' => $editor,
         ]), true);
         $form->set_data_for_dynamic_submission();
@@ -106,6 +109,30 @@ final class edit_content_test extends \advanced_testcase {
             '/',
             'slide.png'
         ));
+    }
+
+    /**
+     * The content another moderator saved while the form was open is not overwritten.
+     */
+    public function test_submit_after_concurrent_change(): void {
+        $this->resetAfterTest();
+        [$page, , $teacher] = $this->setup_page();
+        $this->setUser($teacher);
+        (new info())->save_content($page, '<p>Of the colleague</p>', FORMAT_HTML);
+
+        $editor = ['text' => '<p>Mine</p>', 'format' => FORMAT_HTML, 'itemid' => file_get_unused_draft_itemid()];
+        $this->assertFalse($this->submit($page, $editor, '')->is_validated());
+        $form = $this->submit($page, $editor);
+        $this->assertTrue($form->is_validated());
+
+        // Saved between the validation and the processing.
+        (new info())->save_content($page, '<p>Of the colleague again</p>', FORMAT_HTML);
+        try {
+            $form->process_dynamic_submission();
+            $this->fail('The content of the colleague must not be overwritten.');
+        } catch (conflict_exception) {
+            $this->assertSame('<p>Of the colleague again</p>', (new info())->get_content($page)->content);
+        }
     }
 
     /**

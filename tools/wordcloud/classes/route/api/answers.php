@@ -27,7 +27,6 @@ use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
-use mod_mootimeter\exception\forbidden_exception;
 use mod_mootimeter\local\access;
 use mod_mootimeter\route\api_util;
 use mod_mootimeter\route\schema\collection;
@@ -55,15 +54,11 @@ class answers {
      * @param access $access
      * @param ServerRequestInterface $request
      * @return \stdClass
-     * @throws forbidden_exception
+     * @throws \mod_mootimeter\exception\forbidden_exception
      */
     protected static function get_accessible_answer(access $access, ServerRequestInterface $request): \stdClass {
-        global $USER;
-
-        $answer = (new wordcloud())->get_answer($access->get_page(), (int) $request->getAttribute('answerId'));
-        if (!$access->ismoderator && (int) $answer->usermodified !== (int) $USER->id) {
-            throw new forbidden_exception('nopermissions', 'error', get_capability_string('mod/mootimeter:moderator'));
-        }
+        $answer = (new wordcloud())->get_answer_by_exported_id($access->get_page(), (int) $request->getAttribute('answerId'));
+        api_util::require_own_or_moderator($access, (int) $answer->usermodified);
         return $answer;
     }
 
@@ -106,27 +101,22 @@ class answers {
         ResponseInterface $response,
         \stdClass $mootimeterpage,
     ): payload_response {
-        access::for_tool_page($mootimeterpage, 'wordcloud')->require_moderator();
+        $access = access::for_tool_page($mootimeterpage, 'wordcloud')->require_moderator();
         $wordcloud = new wordcloud();
 
-        $answers = $wordcloud->get_answers(wordcloud::ANSWER_TABLE, $mootimeterpage->id);
+        $answers = $access->filter_visible(
+            $wordcloud->get_answers(wordcloud::ANSWER_TABLE, $mootimeterpage->id),
+            fn(\stdClass $answer): int => (int) $answer->usermodified,
+        );
         $text = \core_text::strtolower(trim((string) ($request->getQueryParams()['text'] ?? '')));
         if ($text !== '') {
             $answers = array_filter($answers, fn(\stdClass $answer): bool => \core_text::strtolower($answer->answer) === $text);
         }
         $items = $wordcloud->export_answers($mootimeterpage, $answers);
-        if ($wordcloud->is_anonymous($mootimeterpage)) {
-            // The requested order is ignored, it could reveal the order of submission.
-            $items = $wordcloud->order_anonymously($mootimeterpage, $items, fn(array $item): int => $item['id']);
-            $request = $request->withQueryParams(array_diff_key($request->getQueryParams(), ['sort' => true]));
-        }
+        $sortfields = ['createdat' => 'createdAt', 'fullname' => 'fullName', 'text' => 'text', 'id' => 'id'];
 
         return new payload_response(
-            payload: api_util::collection(
-                $request,
-                $items,
-                ['createdat' => 'createdAt', 'fullname' => 'fullName', 'text' => 'text', 'id' => 'id']
-            ),
+            payload: api_util::answer_collection($request, $wordcloud, $mootimeterpage, $items, $sortfields),
             request: $request,
             response: $response,
         );
@@ -187,7 +177,7 @@ class answers {
             $response,
             $wordcloud->export_answer($mootimeterpage, $answer),
             [self::class, 'get_answer'],
-            ['pageId' => $mootimeterpage->id, 'answerId' => $answer->id],
+            ['pageId' => $mootimeterpage->id, 'answerId' => $wordcloud->export_response_id($mootimeterpage, (int) $answer->id)],
         );
     }
 
@@ -276,16 +266,17 @@ class answers {
         $access = access::for_tool_page($mootimeterpage, 'wordcloud')->require_moderator();
         $wordcloud = new wordcloud();
 
-        $answer = $wordcloud->update_answer(
+        // Resolved under the lock: the participant may delete the answer meanwhile.
+        $answer = api_util::change_page($request, $mootimeterpage, fn(): \stdClass => $wordcloud->update_answer(
             $mootimeterpage,
             static::get_accessible_answer($access, $request),
             (string) (api_util::get_body($request)['text'] ?? '')
-        );
+        ), false);
 
         return new payload_response(
             payload: $wordcloud->export_answer($mootimeterpage, $answer),
             request: $request,
-            response: $response,
+            response: api_util::with_page_etag($response, $mootimeterpage),
         );
     }
 
@@ -326,10 +317,15 @@ class answers {
         \stdClass $mootimeterpage,
     ): ResponseInterface {
         api_util::require_sesskey($request);
-        $access = access::for_tool_page($mootimeterpage, 'wordcloud')->require_submission_open_for_participants();
+        $access = access::for_tool_page($mootimeterpage, 'wordcloud');
 
-        (new wordcloud())->delete_answer($mootimeterpage, static::get_accessible_answer($access, $request));
+        // Resolved and checked under the lock: the answer may be deleted, the submission may be closed meanwhile.
+        api_util::change_page($request, $mootimeterpage, function () use ($access, $mootimeterpage, $request): void {
+            $answer = static::get_accessible_answer($access, $request);
+            $access->require_submission_open_for_participants();
+            (new wordcloud())->delete_answer($mootimeterpage, $answer);
+        }, false);
 
-        return api_util::no_content($response);
+        return api_util::no_content($response, $mootimeterpage);
     }
 }
